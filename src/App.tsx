@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BroadcastBanner } from './components/BroadcastBanner';
+import { CustomRoundModal } from './components/CustomRoundModal';
 import { FinaleScreen } from './components/FinaleScreen';
-import { HostConsole } from './components/HostConsole';
+import { HostCheatDrawer } from './components/HostCheatDrawer';
+import { HomeResetModal, HostConsole, ResetScoresModal } from './components/HostConsole';
 import { HostUtilityBar } from './components/HostUtilityBar';
-import {
-  HostCheatDrawer,
-  ResetConfirmModal,
-  RoundPickerModal,
-  ShortcutsModal,
-} from './components/Modals';
+import { IntermissionOverlay } from './components/IntermissionOverlay';
+import { RoundPickerModal } from './components/RoundPickerModal';
 import { RoundScreen } from './components/RoundScreen';
+import { ShortcutsModal } from './components/ShortcutsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { useGameSync } from './hooks/useGameSync';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
@@ -21,20 +21,22 @@ export function App() {
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [showHomeReset, setShowHomeReset] = useState(false);
   const [showRoundPicker, setShowRoundPicker] = useState(false);
+  const [showCustomRound, setShowCustomRound] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showHostDrawer, setShowHostDrawer] = useState(false);
 
-  // Keep document title informative per view mode
+  // Keep document title informative per active display role
   useEffect(() => {
-    if (viewMode === 'tv') {
-      document.title = 'Friendly Feud — TV Display';
-    } else if (viewMode === 'host') {
+    if (viewMode === 'host') {
       document.title = 'Friendly Feud — Host Console';
+    } else if (game.isPureTvDisplay) {
+      document.title = 'Friendly Feud — TV Broadcast Stage';
     } else {
       document.title = 'Friendly Feud — 40-Round Interactive Party Game';
     }
-  }, [viewMode]);
+  }, [viewMode, game.isPureTvDisplay]);
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -59,6 +61,14 @@ export function App() {
       setShowResetConfirm(false);
       return;
     }
+    if (showHomeReset) {
+      setShowHomeReset(false);
+      return;
+    }
+    if (showCustomRound) {
+      setShowCustomRound(false);
+      return;
+    }
     if (showRoundPicker) {
       setShowRoundPicker(false);
       return;
@@ -72,16 +82,24 @@ export function App() {
       return;
     }
     if (game.state.questionVisible) {
-      game.toggleQuestion(false);
+      game.setQuestionVisible(false);
     }
-  }, [showResetConfirm, showRoundPicker, showShortcuts, showHostDrawer, game]);
+  }, [
+    showResetConfirm,
+    showHomeReset,
+    showCustomRound,
+    showRoundPicker,
+    showShortcuts,
+    showHostDrawer,
+    game,
+  ]);
 
   useKeyboardShortcuts({
     game,
     viewMode,
     onToggleFullscreen: toggleFullscreen,
     onToggleHostDrawer: () => {
-      if (viewMode === 'all' && game.state.screen === 'round') {
+      if (!game.isPureTvDisplay && viewMode === 'all' && game.state.screen === 'round') {
         setShowHostDrawer((v) => !v);
       }
     },
@@ -89,16 +107,34 @@ export function App() {
     onEscape: handleEscape,
   });
 
-  // Close Host Cheat Drawer if leaving round screen
+  // Immediately close solo overlays when leaving round screen or switching to Pure TV Broadcast Mode
   useEffect(() => {
-    if (game.state.screen !== 'round' && showHostDrawer) {
+    if ((game.state.screen !== 'round' || game.isPureTvDisplay) && showHostDrawer) {
       setShowHostDrawer(false);
     }
-  }, [game.state.screen, showHostDrawer]);
+  }, [game.state.screen, game.isPureTvDisplay, showHostDrawer]);
 
   const handleConfirmResetScore = () => {
-    game.resetScores();
+    game.resetScoresOnly();
     setShowResetConfirm(false);
+  };
+
+  const handleReturnToTitleKeepScores = () => {
+    game.goToTitle();
+    setShowHomeReset(false);
+  };
+
+  const handleFullResetToHome = () => {
+    game.resetToHome();
+    setShowHomeReset(false);
+  };
+
+  const handleStageAudioUnlock = () => {
+    if (!game.localAudioUnlocked && game.state.audioTarget === 'tv') {
+      const shouldStartTheme =
+        (game.state.screen === 'title' || game.state.intermission) && !game.isMuted;
+      game.unlockLocalAudio(shouldStartTheme ? 'themeFull' : undefined);
+    }
   };
 
   if (viewMode === 'host') {
@@ -109,10 +145,12 @@ export function App() {
           isFullscreen={isFullscreen}
           onToggleFullscreen={toggleFullscreen}
           onOpenRoundPicker={() => setShowRoundPicker(true)}
+          onOpenCustomRound={() => setShowCustomRound(true)}
           onOpenShortcuts={() => setShowShortcuts(true)}
           onRequestResetScore={() => setShowResetConfirm(true)}
+          onRequestHomeReset={() => setShowHomeReset(true)}
         />
-        <ResetConfirmModal
+        <ResetScoresModal
           open={showResetConfirm}
           team1Name={game.state.team1Name}
           team2Name={game.state.team2Name}
@@ -121,10 +159,27 @@ export function App() {
           onConfirm={handleConfirmResetScore}
           onCancel={() => setShowResetConfirm(false)}
         />
+        <HomeResetModal
+          open={showHomeReset}
+          team1Name={game.state.team1Name}
+          team2Name={game.state.team2Name}
+          team1Score={game.state.team1Score}
+          team2Score={game.state.team2Score}
+          playedCount={game.state.playedRounds.length}
+          onReturnToTitle={handleReturnToTitleKeepScores}
+          onFullResetToHome={handleFullResetToHome}
+          onCancel={() => setShowHomeReset(false)}
+        />
         <RoundPickerModal
           open={showRoundPicker}
           game={game}
           onClose={() => setShowRoundPicker(false)}
+          onOpenCustomRound={() => setShowCustomRound(true)}
+        />
+        <CustomRoundModal
+          open={showCustomRound}
+          game={game}
+          onClose={() => setShowCustomRound(false)}
         />
         <ShortcutsModal open={showShortcuts} onClose={() => setShowShortcuts(false)} />
       </>
@@ -132,8 +187,11 @@ export function App() {
   }
 
   return (
-    <div className={`stage-viewport ${viewMode === 'tv' ? 'is-tv-viewport' : ''}`}>
-      <div className="broadcast-stage">
+    <div
+      className={`stage-viewport ${game.isPureTvDisplay ? 'is-tv-viewport' : ''}`}
+      onPointerDown={handleStageAudioUnlock}
+    >
+      <div className={`broadcast-stage ${game.isPureTvDisplay ? 'is-pure-tv-stage' : ''}`}>
         {game.state.screen === 'title' && <TitleScreen game={game} viewMode={viewMode} />}
 
         {game.state.screen === 'round' && (
@@ -146,6 +204,9 @@ export function App() {
 
         {game.state.screen === 'finale' && <FinaleScreen game={game} viewMode={viewMode} />}
 
+        <BroadcastBanner banner={game.state.banner} isPureTvDisplay={game.isPureTvDisplay} />
+        <IntermissionOverlay game={game} />
+
         <HostUtilityBar
           game={game}
           viewMode={viewMode}
@@ -154,17 +215,18 @@ export function App() {
           onOpenRoundPicker={() => setShowRoundPicker(true)}
           onToggleHostDrawer={() => setShowHostDrawer((v) => !v)}
           onOpenShortcuts={() => setShowShortcuts(true)}
+          onRequestHomeReset={() => setShowHomeReset(true)}
         />
       </div>
 
-      {viewMode === 'all' && (
+      {!game.isPureTvDisplay && (
         <>
           <HostCheatDrawer
             open={showHostDrawer}
             game={game}
             onClose={() => setShowHostDrawer(false)}
           />
-          <ResetConfirmModal
+          <ResetScoresModal
             open={showResetConfirm}
             team1Name={game.state.team1Name}
             team2Name={game.state.team2Name}
@@ -173,10 +235,27 @@ export function App() {
             onConfirm={handleConfirmResetScore}
             onCancel={() => setShowResetConfirm(false)}
           />
+          <HomeResetModal
+            open={showHomeReset}
+            team1Name={game.state.team1Name}
+            team2Name={game.state.team2Name}
+            team1Score={game.state.team1Score}
+            team2Score={game.state.team2Score}
+            playedCount={game.state.playedRounds.length}
+            onReturnToTitle={handleReturnToTitleKeepScores}
+            onFullResetToHome={handleFullResetToHome}
+            onCancel={() => setShowHomeReset(false)}
+          />
           <RoundPickerModal
             open={showRoundPicker}
             game={game}
             onClose={() => setShowRoundPicker(false)}
+            onOpenCustomRound={() => setShowCustomRound(true)}
+          />
+          <CustomRoundModal
+            open={showCustomRound}
+            game={game}
+            onClose={() => setShowCustomRound(false)}
           />
           <ShortcutsModal open={showShortcuts} onClose={() => setShowShortcuts(false)} />
         </>

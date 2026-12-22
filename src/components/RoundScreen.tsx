@@ -1,9 +1,8 @@
-import { ROUNDS } from '../data/rounds';
+import { useEffect, useRef, useState } from 'react';
 import { AnswerTile } from './AnswerTile';
 import { StrikeOverlay } from './StrikeOverlay';
 import { useAnimatedNumber } from '../hooks/useAnimatedNumber';
-import type { GameController } from '../hooks/useGameSync';
-import type { ViewMode } from '../types/game';
+import type { GameController, ViewMode } from '../types/game';
 import { IMAGES, resolveAssetUrl } from '../utils/assets';
 
 interface RoundScreenProps {
@@ -12,14 +11,17 @@ interface RoundScreenProps {
   onRequestResetScore: () => void;
 }
 
-export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreenProps) {
-  const { state } = game;
-  const isTvOnly = viewMode === 'tv';
-  const round = ROUNDS[state.roundIndex] ?? ROUNDS[0];
-  const isFinalRound = state.roundIndex === ROUNDS.length - 1;
+type FrameAura = 'idle' | 'gold-flash' | 'top-answer' | 'strike-flash';
 
-  const animatedTeam1 = useAnimatedNumber(state.team1Score, 450);
-  const animatedTeam2 = useAnimatedNumber(state.team2Score, 450);
+const TOP_BULBS = Array.from({ length: 26 }, (_, i) => i);
+const SIDE_BULBS = Array.from({ length: 10 }, (_, i) => i);
+
+export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
+  const { state, isPureTvDisplay, currentRound: round, allRounds } = game;
+  const isFinalRound = state.roundIndex >= allRounds.length - 1;
+
+  const animatedTeam1 = useAnimatedNumber(state.team1Score, 460);
+  const animatedTeam2 = useAnimatedNumber(state.team2Score, 460);
   const animatedPot = useAnimatedNumber(state.roundPot, 380);
 
   const stageBgUrl = resolveAssetUrl(IMAGES.stageBg);
@@ -28,79 +30,172 @@ export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreen
   const soundIconUrl = resolveAssetUrl(IMAGES.soundIcon);
   const muteIconUrl = resolveAssetUrl(IMAGES.muteIcon);
 
-  const leftCol = round.answers.slice(0, 4); // Ranks 1–4 top-to-bottom
-  const rightCol = round.answers.slice(4, 8); // Ranks 5–8 top-to-bottom
+  const leftCol = round.answers.slice(0, 4); // Indices 0..3 (Ranks 1–4)
+  const rightCol = round.answers.slice(4, 8); // Indices 4..7 (Ranks 5–8)
 
   const isAwarded = state.roundAwardedTo !== null;
-  const allRevealed =
-    state.revealedRanks.length + state.unscoredRevealedRanks.length >= round.answers.length;
+  const allRevealed = state.revealedIndices.length >= round.answers.length;
+
+  // Reactive Marquee Frame Aura & Stage Impact Micro-Shake
+  const [frameAura, setFrameAura] = useState<FrameAura>('idle');
+  const [isStrikeShaking, setIsStrikeShaking] = useState(false);
+
+  const prevRevealedRef = useRef<number[]>(state.revealedIndices);
+  const prevVisitKeyRef = useRef<number>(state.roundVisitKey);
+  const prevStrikeIdRef = useRef<number | null>(state.strikeOverlay?.id ?? null);
+  const auraTimerRef = useRef<number | null>(null);
+  const shakeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (prevVisitKeyRef.current !== state.roundVisitKey) {
+      prevVisitKeyRef.current = state.roundVisitKey;
+      prevRevealedRef.current = state.revealedIndices;
+      setFrameAura('idle');
+      return;
+    }
+
+    const prev = prevRevealedRef.current;
+    const newlyRevealed = state.revealedIndices.filter((idx) => !prev.includes(idx));
+    prevRevealedRef.current = state.revealedIndices;
+
+    if (newlyRevealed.length > 0) {
+      const hitTopAnswer = newlyRevealed.includes(0) && state.scoredIndices.includes(0);
+      setFrameAura(hitTopAnswer ? 'top-answer' : 'gold-flash');
+      if (auraTimerRef.current !== null) window.clearTimeout(auraTimerRef.current);
+      auraTimerRef.current = window.setTimeout(
+        () => setFrameAura('idle'),
+        hitTopAnswer ? 980 : 720
+      );
+    }
+  }, [state.revealedIndices, state.scoredIndices, state.roundVisitKey]);
+
+  useEffect(() => {
+    const strikeId = state.strikeOverlay?.id ?? null;
+    if (strikeId !== null && strikeId !== prevStrikeIdRef.current) {
+      prevStrikeIdRef.current = strikeId;
+      setFrameAura('strike-flash');
+      setIsStrikeShaking(true);
+
+      if (auraTimerRef.current !== null) window.clearTimeout(auraTimerRef.current);
+      if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
+
+      shakeTimerRef.current = window.setTimeout(() => setIsStrikeShaking(false), 300);
+      auraTimerRef.current = window.setTimeout(() => setFrameAura('idle'), 720);
+    } else if (strikeId === null) {
+      prevStrikeIdRef.current = null;
+    }
+  }, [state.strikeOverlay]);
+
+  useEffect(() => {
+    return () => {
+      if (auraTimerRef.current !== null) window.clearTimeout(auraTimerRef.current);
+      if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
+    };
+  }, []);
+
+  const handleStageClick = () => {
+    if (!game.localAudioUnlocked && state.audioTarget === 'tv') {
+      game.unlockLocalAudio();
+    }
+  };
+
+  const multiplierLabel =
+    state.multiplier === 3 ? 'TRIPLE 3×' : state.multiplier === 2 ? 'DOUBLE 2×' : null;
+
+  const winnerName =
+    state.roundAwardedTo === 1
+      ? state.team1Name || 'TEAM 1'
+      : state.team2Name || 'TEAM 2';
 
   return (
     <section
-      className={`stage-screen round-screen ${isTvOnly ? 'mode-tv-pure' : 'mode-all-in-one'}`}
+      className={[
+        'stage-screen',
+        'stage-transition-in',
+        'round-screen',
+        isPureTvDisplay ? 'mode-tv-pure' : 'mode-all-in-one',
+        isStrikeShaking ? 'is-strike-shaking' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       style={{ backgroundImage: `url("${stageBgUrl}")` }}
       aria-label={`Round ${round.id} Game Board`}
+      onClick={handleStageClick}
     >
       <div className="stage-vignette stage-vignette-soft" aria-hidden="true" />
+      <div className="stage-ambient-shimmer" aria-hidden="true" />
       <h1 className="sr-only">
-        Friendly Feud — Round {round.id} of {ROUNDS.length}
+        Friendly Feud — Round {round.id} of {allRounds.length}
       </h1>
 
-      {/* TOP HUD BAR: Team 1 | Left Arrow | Center Round Pot | Right Arrow | Team 2 */}
+      {/* TOP HUD BAR: Team 1 | Award Left | Center Round Pot | Award Right | Team 2 */}
       <header className="round-top-hud">
-        {/* Team 1 Scoreboard */}
+        {/* Team 1 Metallic Studio Scoreboard */}
         <div
-          className={`team-scoreboard team-scoreboard-left ${
-            state.roundAwardedTo === 1 ? 'is-awarded-winner' : ''
-          }`}
+          className={[
+            'team-scoreboard',
+            'team-scoreboard-left',
+            state.activeTeam === 1 && !isAwarded ? 'is-active-turn' : '',
+            state.roundAwardedTo === 1 ? 'is-awarded-winner' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
         >
+          <div className="scoreboard-glass-sheen" aria-hidden="true" />
+          {state.activeTeam === 1 && !isAwarded && (
+            <span className="team-playing-pill">PLAYING</span>
+          )}
           <div className="team-scoreboard-label">{state.team1Name || 'TEAM 1'}</div>
           <div className="team-scoreboard-score" aria-live="polite">
             {animatedTeam1}
           </div>
         </div>
 
-        {/* Left Gold Award Arrow — transitions to Awarded Chip once pot is banked */}
+        {/* Left HUD Corridor: Awarded Chip OR 3D Gold Award Arrow (Solo Mode Only) */}
         {isAwarded ? (
           <div className="top-awarded-slot top-awarded-left" role="status">
             <span className="awarded-banner-chip">
-              +{state.awardedAmount} PTS →{' '}
-              {state.roundAwardedTo === 1
-                ? state.team1Name || 'TEAM 1'
-                : state.team2Name || 'TEAM 2'}
+              +{state.lastAwardedPoints} → {winnerName}
             </span>
           </div>
-        ) : (
+        ) : !isPureTvDisplay ? (
           <button
             id="award-team1-btn"
             type="button"
-            className={`award-arrow-btn award-arrow-left ${
-              isTvOnly ? 'is-non-interactive' : ''
-            }`}
-            onClick={() => !isTvOnly && game.awardRound(1)}
-            disabled={isTvOnly}
+            className="award-arrow-btn award-arrow-left"
+            onClick={() => game.awardRound(1)}
             title={`Award ${state.roundPot} pts to ${state.team1Name || 'TEAM 1'} (A or ←)`}
             aria-label={`Award round pot to ${state.team1Name || 'Team 1'}`}
           >
             <svg viewBox="0 0 120 62" className="award-arrow-svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="goldArrowLeft" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#FFF475" />
+                  <stop offset="48%" stopColor="#FFC000" />
+                  <stop offset="100%" stopColor="#D68300" />
+                </linearGradient>
+              </defs>
               <path
                 d="M114 19 H52 V5 L6 31 L52 57 V43 H114 Z"
-                fill="#FFC000"
+                fill="url(#goldArrowLeft)"
                 stroke="#FFFFFF"
-                strokeWidth="4.5"
+                strokeWidth="4.2"
                 strokeLinejoin="round"
               />
             </svg>
           </button>
-        )}
+        ) : null}
 
-        {/* Center Round Pot */}
-        <div className="center-pot-box">
+        {/* Center Illuminated Round Pot */}
+        <div
+          className={`center-pot-box ${state.multiplier > 1 ? 'has-multiplier' : ''}`}
+        >
+          <div className="scoreboard-glass-sheen" aria-hidden="true" />
           <div className="center-pot-header">
             <span className="round-number-label">ROUND {round.id}</span>
-            {state.multiplier > 1 && (
+            {multiplierLabel && (
               <span className="multiplier-pill" title="Point Multiplier Active">
-                {state.multiplier}×
+                {multiplierLabel}
               </span>
             )}
           </div>
@@ -109,10 +204,10 @@ export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreen
           </div>
         </div>
 
-        {/* Right Gold Award Arrow — transitions to NEXT ROUND CTA once pot is banked */}
+        {/* Right HUD Corridor: Next Round CTA / Round Complete OR 3D Gold Award Arrow (Solo Only) */}
         {isAwarded ? (
           <div className="top-awarded-slot top-awarded-right">
-            {!isTvOnly ? (
+            {!isPureTvDisplay ? (
               <button
                 id="next-round-btn"
                 type="button"
@@ -125,36 +220,49 @@ export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreen
               <span className="awarded-tv-tag">ROUND COMPLETE</span>
             )}
           </div>
-        ) : (
+        ) : !isPureTvDisplay ? (
           <button
             id="award-team2-btn"
             type="button"
-            className={`award-arrow-btn award-arrow-right ${
-              isTvOnly ? 'is-non-interactive' : ''
-            }`}
-            onClick={() => !isTvOnly && game.awardRound(2)}
-            disabled={isTvOnly}
+            className="award-arrow-btn award-arrow-right"
+            onClick={() => game.awardRound(2)}
             title={`Award ${state.roundPot} pts to ${state.team2Name || 'TEAM 2'} (L or →)`}
             aria-label={`Award round pot to ${state.team2Name || 'Team 2'}`}
           >
             <svg viewBox="0 0 120 62" className="award-arrow-svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="goldArrowRight" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#FFF475" />
+                  <stop offset="48%" stopColor="#FFC000" />
+                  <stop offset="100%" stopColor="#D68300" />
+                </linearGradient>
+              </defs>
               <path
                 d="M6 19 H68 V5 L114 31 L68 57 V43 H6 Z"
-                fill="#FFC000"
+                fill="url(#goldArrowRight)"
                 stroke="#FFFFFF"
-                strokeWidth="4.5"
+                strokeWidth="4.2"
                 strokeLinejoin="round"
               />
             </svg>
           </button>
-        )}
+        ) : null}
 
-        {/* Team 2 Scoreboard */}
+        {/* Team 2 Metallic Studio Scoreboard */}
         <div
-          className={`team-scoreboard team-scoreboard-right ${
-            state.roundAwardedTo === 2 ? 'is-awarded-winner' : ''
-          }`}
+          className={[
+            'team-scoreboard',
+            'team-scoreboard-right',
+            state.activeTeam === 2 && !isAwarded ? 'is-active-turn' : '',
+            state.roundAwardedTo === 2 ? 'is-awarded-winner' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
         >
+          <div className="scoreboard-glass-sheen" aria-hidden="true" />
+          {state.activeTeam === 2 && !isAwarded && (
+            <span className="team-playing-pill">PLAYING</span>
+          )}
           <div className="team-scoreboard-label">{state.team2Name || 'TEAM 2'}</div>
           <div className="team-scoreboard-score" aria-live="polite">
             {animatedTeam2}
@@ -163,49 +271,104 @@ export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreen
       </header>
 
       {/* 3 PERSISTENT STRIKE X INDICATORS DIRECTLY UNDER ROUND POT */}
-      <div
-        className="persistent-strikes-row"
-        aria-label={`${state.strikes} of 3 strikes`}
-      >
-        {[1, 2, 3].map((slot) => {
-          const active = state.strikes >= slot;
-          return (
-            <div
-              key={slot}
-              className={`persistent-strike-slot ${active ? 'is-active' : ''}`}
-              onClick={() => !isTvOnly && active && game.clearStrikes()}
-              title={!isTvOnly && active ? 'Click or press Backspace to clear strikes' : undefined}
-            >
-              {active && (
-                <img
-                  src={strikeXUrl}
-                  alt={`Strike ${slot}`}
-                  className="persistent-strike-img"
-                  draggable={false}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
+      {!state.stealTimer.active && (
+        <div
+          className="persistent-strikes-row"
+          aria-label={`${state.strikes} of 3 strikes`}
+        >
+          {[1, 2, 3].map((slot) => {
+            const active = state.strikes >= slot;
+            return (
+              <div
+                key={slot}
+                className={`persistent-strike-slot ${
+                  active && !isPureTvDisplay ? 'is-active' : ''
+                }`}
+                onClick={() => !isPureTvDisplay && active && game.clearStrikes()}
+                title={
+                  !isPureTvDisplay && active
+                    ? 'Click or press Backspace to clear strikes'
+                    : undefined
+                }
+              >
+                {active && (
+                  <img
+                    src={strikeXUrl}
+                    alt={`Strike ${slot}`}
+                    className="persistent-strike-img"
+                    draggable={false}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
-      {/* MAIN NEON-YELLOW MARQUEE BOARD FRAME + 2x4 ANSWER GRID */}
+      {/* MAIN ANIMATED TV STUDIO LED MARQUEE BOARD FRAME + 2x4 ANSWER GRID */}
       <main className="board-stage-center">
-        <div className="marquee-board-outer">
+        <div
+          className={[
+            'marquee-board-outer',
+            frameAura !== 'idle' ? `aura-${frameAura}` : '',
+            state.multiplier > 1 ? 'aura-multiplier' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
+          {/* Animated Chasing Warm-White/Gold TV Studio LED Marquee Bulbs (Pure GPU) */}
+          <div className="marquee-bulbs-ring" aria-hidden="true">
+            <div className="marquee-bulb-rail rail-top">
+              {TOP_BULBS.map((i) => (
+                <span
+                  key={`t-${i}`}
+                  className={`marquee-bulb ${i % 2 === 0 ? 'bulb-phase-a' : 'bulb-phase-b'}`}
+                />
+              ))}
+            </div>
+            <div className="marquee-bulb-rail rail-bottom">
+              {TOP_BULBS.map((i) => (
+                <span
+                  key={`b-${i}`}
+                  className={`marquee-bulb ${i % 2 === 0 ? 'bulb-phase-b' : 'bulb-phase-a'}`}
+                />
+              ))}
+            </div>
+            <div className="marquee-bulb-rail rail-left">
+              {SIDE_BULBS.map((i) => (
+                <span
+                  key={`l-${i}`}
+                  className={`marquee-bulb ${i % 2 === 0 ? 'bulb-phase-a' : 'bulb-phase-b'}`}
+                />
+              ))}
+            </div>
+            <div className="marquee-bulb-rail rail-right">
+              {SIDE_BULBS.map((i) => (
+                <span
+                  key={`r-${i}`}
+                  className={`marquee-bulb ${i % 2 === 0 ? 'bulb-phase-b' : 'bulb-phase-a'}`}
+                />
+              ))}
+            </div>
+          </div>
+
           <div className="marquee-board-recess">
             <div className="board-columns-grid">
-              {/* Column 1: Ranks 1..4 top-to-bottom */}
+              {/* Column 1: Indices 0..3 (Ranks 1..4 top-to-bottom) */}
               <div className="board-column">
                 {leftCol.map((answer, idx) => {
-                  const scored = state.revealedRanks.includes(answer.rank);
-                  const unscored = state.unscoredRevealedRanks.includes(answer.rank);
+                  const tileIndex = idx;
+                  const isRevealed = state.revealedIndices.includes(tileIndex);
+                  const isScored = state.scoredIndices.includes(tileIndex);
                   return (
                     <AnswerTile
                       key={answer.rank}
                       answer={answer}
-                      isRevealed={scored || unscored}
-                      isUnscored={unscored && !scored}
-                      interactive={!isTvOnly}
+                      tileIndex={tileIndex}
+                      isRevealed={isRevealed}
+                      isScored={isScored}
+                      multiplier={state.multiplier}
+                      interactive={!isPureTvDisplay}
                       entranceIndex={idx}
                       visitKey={state.roundVisitKey}
                       onReveal={game.revealTile}
@@ -214,18 +377,21 @@ export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreen
                 })}
               </div>
 
-              {/* Column 2: Ranks 5..8 top-to-bottom */}
+              {/* Column 2: Indices 4..7 (Ranks 5..8 top-to-bottom) */}
               <div className="board-column">
                 {rightCol.map((answer, idx) => {
-                  const scored = state.revealedRanks.includes(answer.rank);
-                  const unscored = state.unscoredRevealedRanks.includes(answer.rank);
+                  const tileIndex = idx + 4;
+                  const isRevealed = state.revealedIndices.includes(tileIndex);
+                  const isScored = state.scoredIndices.includes(tileIndex);
                   return (
                     <AnswerTile
                       key={answer.rank}
                       answer={answer}
-                      isRevealed={scored || unscored}
-                      isUnscored={unscored && !scored}
-                      interactive={!isTvOnly}
+                      tileIndex={tileIndex}
+                      isRevealed={isRevealed}
+                      isScored={isScored}
+                      multiplier={state.multiplier}
+                      interactive={!isPureTvDisplay}
                       entranceIndex={idx + 4}
                       visitKey={state.roundVisitKey}
                       onReveal={game.revealTile}
@@ -235,16 +401,20 @@ export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreen
               </div>
             </div>
 
-            {/* QUESTION BARN-DOOR BANNER OVERLAY (Pinned until toggled/clicked closed) */}
+            {/* QUESTION BARN-DOOR BANNER OVERLAY */}
             <div
               className={`question-banner-overlay ${state.questionVisible ? 'is-open' : ''}`}
               aria-hidden={!state.questionVisible}
-              onClick={() => !isTvOnly && state.questionVisible && game.toggleQuestion(false)}
+              onClick={() =>
+                !isPureTvDisplay && state.questionVisible && game.toggleQuestion(false)
+              }
             >
               <div className="question-banner-panel">
-                <div className="question-banner-kicker">SURVEY SAYS — ROUND {round.id}</div>
+                <div className="question-banner-kicker">
+                  SURVEY SAYS — ROUND {round.id}
+                </div>
                 <p className="question-banner-text">{round.question}</p>
-                {!isTvOnly && (
+                {!isPureTvDisplay && (
                   <span className="question-banner-hint">
                     {state.questionAutoHide
                       ? 'Auto-hiding in 4s • Click or press Q to hide now'
@@ -257,8 +427,8 @@ export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreen
         </div>
       </main>
 
-      {/* LEFT AUDIO DOCK (Hidden in pure ?view=tv cast mode) */}
-      {!isTvOnly && (
+      {/* LEFT AUDIO DOCK (Hidden automatically in Pure TV Cast Mode) */}
+      {!isPureTvDisplay && (
         <aside className="side-dock side-dock-left" aria-label="Audio Controls">
           <button
             id="dock-theme-bumper-btn"
@@ -273,8 +443,8 @@ export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreen
           <button
             id="dock-mute-stop-btn"
             type="button"
-            className={`dock-icon-btn dock-btn-mute ${state.musicMuted ? 'is-muted' : ''}`}
-            onClick={() => game.playSound('STOP_MUSIC')}
+            className={`dock-icon-btn dock-btn-mute ${game.isMuted ? 'is-muted' : ''}`}
+            onClick={() => game.stopMusic(450)}
             title="Stop Music (M)"
             aria-label="Stop Music"
           >
@@ -283,8 +453,8 @@ export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreen
         </aside>
       )}
 
-      {/* RIGHT FX DOCK (Hidden in pure ?view=tv cast mode) */}
-      {!isTvOnly && (
+      {/* RIGHT FX DOCK (Hidden automatically in Pure TV Cast Mode) */}
+      {!isPureTvDisplay && (
         <aside className="side-dock side-dock-right" aria-label="Sound Effect Triggers">
           <button
             id="dock-applause-btn"
@@ -300,7 +470,9 @@ export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreen
             id="dock-strike-btn"
             type="button"
             className="dock-icon-btn dock-btn-strike"
-            onClick={game.triggerStrike}
+            onClick={() =>
+              state.strikes >= 3 ? game.triggerStealMiss() : game.addStrike()
+            }
             title={
               state.strikes >= 3
                 ? 'Steal Miss Single X Buzzer (X or S)'
@@ -313,8 +485,8 @@ export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreen
         </aside>
       )}
 
-      {/* BOTTOM 5-BUTTON HOST CONTROL BAR (Exact PPTM Palette, Single-Line Text, Zero Accidental-Skip Bug!) */}
-      {!isTvOnly && (
+      {/* BOTTOM 5-BUTTON HOST CONTROL BAR (Hidden automatically in Pure TV Cast Mode) */}
+      {!isPureTvDisplay && (
         <footer className="bottom-host-bar" aria-label="Round Host Controls">
           <button
             id="ctrl-reveal-all-btn"
@@ -369,8 +541,11 @@ export function RoundScreen({ game, viewMode, onRequestResetScore }: RoundScreen
         </footer>
       )}
 
-      {/* FULL-SCREEN BROADCAST STRIKE OVERLAY */}
-      <StrikeOverlay strikeFlash={state.strikeFlash} />
+      {/* DRAMATIC STRIKE X SLAM OVERLAY + STEAL COUNTDOWN CLOCK */}
+      <StrikeOverlay
+        strikeOverlay={state.strikeOverlay}
+        stealTimer={state.stealTimer}
+      />
     </section>
   );
 }

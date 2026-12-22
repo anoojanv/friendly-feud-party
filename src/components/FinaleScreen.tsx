@@ -1,8 +1,7 @@
 import { useMemo } from 'react';
 import { Spotlights } from './Spotlights';
 import { useAnimatedNumber } from '../hooks/useAnimatedNumber';
-import type { GameController } from '../hooks/useGameSync';
-import type { ViewMode } from '../types/game';
+import type { GameController, ViewMode } from '../types/game';
 import { IMAGES, resolveAssetUrl } from '../utils/assets';
 
 interface FinaleScreenProps {
@@ -10,25 +9,69 @@ interface FinaleScreenProps {
   viewMode: ViewMode;
 }
 
-interface ConfettiPiece {
+interface ConfettiRibbon {
   id: number;
   leftPct: number;
   delaySec: number;
   durationSec: number;
   color: string;
-  sizeCqw: number;
-  driftDeg: number;
+  widthCqw: number;
+  heightCqw: number;
+  driftCqw: number;
+  spinDeg: number;
 }
 
-const CONFETTI_COLORS = ['#FFC000', '#FFF100', '#FFFFFF', '#5C9FFA', '#ED7D31', '#00B0F0'];
+const CONFETTI_COLORS = [
+  '#FFF100',
+  '#FFC000',
+  '#FFD95E',
+  '#FFFFFF',
+  '#5C9FFA',
+  '#186CD1',
+  '#ED7D31',
+];
 
-export function FinaleScreen({ game, viewMode }: FinaleScreenProps) {
-  const { state } = game;
-  const isTvOnly = viewMode === 'tv';
+function ChampionCrownSvg() {
+  return (
+    <svg
+      viewBox="0 0 64 44"
+      className="champion-crown-svg"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="crownGoldGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFF9A6" />
+          <stop offset="50%" stopColor="#FFD026" />
+          <stop offset="100%" stopColor="#D48200" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M6 34 L12 10 L24 22 L32 4 L40 22 L52 10 L58 34 Z"
+        fill="url(#crownGoldGrad)"
+        stroke="#FFFFFF"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="7"
+        y="34"
+        width="50"
+        height="7"
+        rx="3"
+        fill="url(#crownGoldGrad)"
+        stroke="#FFFFFF"
+        strokeWidth="2.2"
+      />
+    </svg>
+  );
+}
+
+export function FinaleScreen({ game }: FinaleScreenProps) {
+  const { state, isPureTvDisplay } = game;
   const finaleBgUrl = resolveAssetUrl(IMAGES.finaleBg);
 
-  const animatedTeam1 = useAnimatedNumber(state.team1Score, 750);
-  const animatedTeam2 = useAnimatedNumber(state.team2Score, 750);
+  const animatedTeam1 = useAnimatedNumber(state.team1Score, 780);
+  const animatedTeam2 = useAnimatedNumber(state.team2Score, 780);
 
   const winner: 1 | 2 | 'tie' =
     state.team1Score > state.team2Score
@@ -36,6 +79,8 @@ export function FinaleScreen({ game, viewMode }: FinaleScreenProps) {
       : state.team2Score > state.team1Score
         ? 2
         : 'tie';
+
+  const margin = Math.abs(state.team1Score - state.team2Score);
 
   const winnerLabel =
     winner === 1
@@ -46,28 +91,40 @@ export function FinaleScreen({ game, viewMode }: FinaleScreenProps) {
           ? 'THANKS FOR PLAYING!'
           : "IT'S A TIE GAME!";
 
-  const confetti = useMemo<ConfettiPiece[]>(() => {
-    return Array.from({ length: 42 }, (_, idx) => ({
+  const confetti = useMemo<ConfettiRibbon[]>(() => {
+    return Array.from({ length: 50 }, (_, idx) => ({
       id: idx,
-      leftPct: ((idx * 23 + 7) % 96) + 2,
-      delaySec: ((idx * 0.37) % 4.2),
-      durationSec: 3.4 + ((idx * 0.43) % 2.6),
+      leftPct: ((idx * 19 + 5) % 94) + 3,
+      delaySec: (idx * 0.29) % 4.6,
+      durationSec: 3.3 + ((idx * 0.41) % 2.9),
       color: CONFETTI_COLORS[idx % CONFETTI_COLORS.length],
-      sizeCqw: 0.65 + ((idx % 4) * 0.22),
-      driftDeg: (idx % 2 === 0 ? 1 : -1) * (120 + (idx % 5) * 45),
+      widthCqw: 0.52 + (idx % 4) * 0.16,
+      heightCqw: 1.25 + (idx % 3) * 0.42,
+      driftCqw: (idx % 2 === 0 ? 1 : -1) * (2.5 + (idx % 5) * 1.4),
+      spinDeg: (idx % 2 === 0 ? 1 : -1) * (220 + (idx % 4) * 90),
     }));
   }, []);
 
+  const handleStageClick = () => {
+    if (!game.localAudioUnlocked && state.audioTarget === 'tv') {
+      game.unlockLocalAudio('themeFull');
+    }
+  };
+
   return (
     <section
-      className="stage-screen finale-screen"
+      className={`stage-screen stage-transition-in finale-screen ${
+        isPureTvDisplay ? 'is-tv-pure' : 'is-solo-mode'
+      }`}
       style={{ backgroundImage: `url("${finaleBgUrl}")` }}
       aria-label="Final Scores Screen"
+      onClick={handleStageClick}
     >
       <div className="stage-vignette stage-vignette-soft" aria-hidden="true" />
+      <div className="stage-ambient-shimmer" aria-hidden="true" />
       <Spotlights />
 
-      {/* Celebratory Confetti Particles */}
+      {/* GPU-Accelerated Falling Gold & Cobalt Confetti Ribbons */}
       <div className="confetti-layer" aria-hidden="true">
         {confetti.map((piece) => (
           <span
@@ -75,52 +132,89 @@ export function FinaleScreen({ game, viewMode }: FinaleScreenProps) {
             className="confetti-piece"
             style={{
               left: `${piece.leftPct}%`,
-              width: `${piece.sizeCqw}cqw`,
-              height: `${piece.sizeCqw * 1.65}cqw`,
+              width: `${piece.widthCqw}cqw`,
+              height: `${piece.heightCqw}cqw`,
               backgroundColor: piece.color,
               animationDelay: `${piece.delaySec}s`,
               animationDuration: `${piece.durationSec}s`,
-              ['--drift' as string]: `${piece.driftDeg}deg`,
+              ['--drift-x' as string]: `${piece.driftCqw}cqw`,
+              ['--spin' as string]: `${piece.spinDeg}deg`,
             }}
           />
         ))}
       </div>
 
-      {/* Top Header + Winner Banner */}
+      {/* Top Broadcast Header + Champion Banner */}
       <header className="finale-header">
+        <span className="finale-kicker">GRAND FINALE • OFFICIAL STUDIO TALLY</span>
         <h1 className="finale-title">FINAL SCORES</h1>
         <div className="finale-winner-banner" role="status">
-          {winnerLabel}
+          <span>{winnerLabel}</span>
+          {winner !== 'tie' && margin > 0 && (
+            <span className="finale-margin-pill">BY {margin} PTS</span>
+          )}
         </div>
       </header>
 
-      {/* Giant Team 1 & Team 2 Score Cards matching Slide 44 */}
+      {/* Giant Metallic Team Score Cards */}
       <div className="finale-scores-grid">
-        <div className={`finale-team-card ${winner === 1 ? 'is-champion' : ''}`}>
-          {winner === 1 && <div className="champion-crown-badge">CHAMPIONS</div>}
+        <div
+          className={`finale-team-card ${
+            winner === 1 ? 'is-champion' : winner === 2 ? 'is-runner-up' : 'is-tied'
+          }`}
+        >
+          <div className="scoreboard-glass-sheen" aria-hidden="true" />
+          {winner === 1 && (
+            <div className="champion-crown-badge">
+              <ChampionCrownSvg />
+              <span>CHAMPIONS</span>
+            </div>
+          )}
           <div className="finale-team-name">{state.team1Name || 'TEAM 1'}</div>
           <div className="finale-team-score">{animatedTeam1}</div>
+          <span className="finale-points-unit">POINTS</span>
         </div>
 
-        <div className={`finale-team-card ${winner === 2 ? 'is-champion' : ''}`}>
-          {winner === 2 && <div className="champion-crown-badge">CHAMPIONS</div>}
+        <div
+          className={`finale-team-card ${
+            winner === 2 ? 'is-champion' : winner === 1 ? 'is-runner-up' : 'is-tied'
+          }`}
+        >
+          <div className="scoreboard-glass-sheen" aria-hidden="true" />
+          {winner === 2 && (
+            <div className="champion-crown-badge">
+              <ChampionCrownSvg />
+              <span>CHAMPIONS</span>
+            </div>
+          )}
           <div className="finale-team-name">{state.team2Name || 'TEAM 2'}</div>
           <div className="finale-team-score">{animatedTeam2}</div>
+          <span className="finale-points-unit">POINTS</span>
         </div>
       </div>
 
-      {/* Bottom Restart Game Button matching Slide 44 */}
-      {!isTvOnly && (
-        <div className="finale-actions">
+      {/* Bottom Controls — Hidden in Pure TV Cast Mode (Host Console Controls Finale!) */}
+      {!isPureTvDisplay ? (
+        <div className="finale-actions" onClick={(e) => e.stopPropagation()}>
           <button
             id="restart-game-btn"
             type="button"
             className="restart-game-btn"
-            onClick={game.restartGame}
+            onClick={game.resetToHome}
           >
-            Restart Game
+            PLAY AGAIN
+          </button>
+          <button
+            id="finale-home-btn"
+            type="button"
+            className="finale-secondary-btn"
+            onClick={game.goToTitle}
+          >
+            TITLE SCREEN
           </button>
         </div>
+      ) : (
+        <div className="finale-tv-footer-spacer" aria-hidden="true" />
       )}
     </section>
   );

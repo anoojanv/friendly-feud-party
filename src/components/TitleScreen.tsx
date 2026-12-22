@@ -1,6 +1,5 @@
 import { Spotlights } from './Spotlights';
-import type { GameController } from '../hooks/useGameSync';
-import type { ViewMode } from '../types/game';
+import type { GameController, ViewMode } from '../types/game';
 import { getViewUrl, IMAGES, resolveAssetUrl } from '../utils/assets';
 
 interface TitleScreenProps {
@@ -8,66 +7,79 @@ interface TitleScreenProps {
   viewMode: ViewMode;
 }
 
-export function TitleScreen({ game, viewMode }: TitleScreenProps) {
-  const { state, audioStatus } = game;
-  const isTvOnly = viewMode === 'tv';
+export function TitleScreen({ game }: TitleScreenProps) {
+  const { state, isPureTvDisplay, hasActiveProgress, allRounds } = game;
   const stageBgUrl = resolveAssetUrl(IMAGES.stageBg);
   const logoOvalUrl = resolveAssetUrl(IMAGES.logoOval);
   const logoWordmarkUrl = resolveAssetUrl(IMAGES.logoWordmark);
   const soundIconUrl = resolveAssetUrl(IMAGES.soundIcon);
   const muteIconUrl = resolveAssetUrl(IMAGES.muteIcon);
 
-  const isMusicPlaying = audioStatus.currentMusic === 'themeFull' && !state.musicMuted;
+  const isThemePlaying = game.isMusicPlaying && game.currentMusicId === 'themeFull' && !game.isMuted;
 
   const handleOpenWindow = (target: 'tv' | 'host') => {
     const url = getViewUrl(target);
     window.open(url, `friendly-feud-${target}`, 'noopener');
   };
 
-  const handleMusicToggle = () => {
-    if (isMusicPlaying) {
-      game.playSound('STOP_MUSIC');
+  const handleMusicToggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isThemePlaying) {
+      game.stopMusic(450);
     } else {
-      game.unlockAudio();
+      game.unlockLocalAudio('themeFull');
       game.playSound('themeFull');
+    }
+  };
+
+  const handleStageClick = () => {
+    if (!game.localAudioUnlocked && state.audioTarget === 'tv') {
+      game.unlockLocalAudio('themeFull');
     }
   };
 
   return (
     <section
-      className="stage-screen title-screen"
+      className={`stage-screen stage-transition-in title-screen ${
+        isPureTvDisplay ? 'is-tv-pure' : 'is-solo-mode'
+      }`}
       style={{ backgroundImage: `url("${stageBgUrl}")` }}
       aria-label="Friendly Feud Title Screen"
+      onClick={handleStageClick}
     >
       <div className="stage-vignette" aria-hidden="true" />
+      <div className="stage-ambient-shimmer" aria-hidden="true" />
       <Spotlights />
 
-      {/* Audio status / autoplay unlock pill (non-intrusive, clear feedback) */}
-      {!isTvOnly && (
+      {/* Theme music pill — solo mode only */}
+      {!isPureTvDisplay && (
         <button
           id="title-music-toggle"
           type="button"
-          className={`title-audio-pill ${isMusicPlaying ? 'is-playing' : ''} ${audioStatus.autoplayBlocked ? 'needs-unlock' : ''}`}
+          className={`title-audio-pill ${isThemePlaying ? 'is-playing' : ''} ${
+            !game.localAudioUnlocked ? 'needs-unlock' : ''
+          }`}
           onClick={handleMusicToggle}
-          title={isMusicPlaying ? 'Stop Theme Music (M)' : 'Play Friendly Feud Theme Music'}
+          title={isThemePlaying ? 'Stop Theme Music (M)' : 'Play Friendly Feud Theme Music'}
         >
           <img
-            src={isMusicPlaying ? soundIconUrl : muteIconUrl}
+            src={isThemePlaying ? soundIconUrl : muteIconUrl}
             alt=""
             className="title-audio-icon"
           />
           <span>
-            {isMusicPlaying
+            {isThemePlaying
               ? 'THEME PLAYING — STOP'
-              : audioStatus.autoplayBlocked
+              : !game.localAudioUnlocked
                 ? 'CLICK FOR THEME MUSIC'
                 : 'PLAY THEME MUSIC'}
           </span>
         </button>
       )}
 
-      {/* Center Hero Logo Composite matching Slide 3 */}
+      {/* Center Hero Logo Composite with Warm Studio Halo */}
       <div className="title-hero">
+        <div className="title-logo-halo" aria-hidden="true" />
         <div className="title-logo-composite">
           <img
             src={logoOvalUrl}
@@ -82,19 +94,31 @@ export function TitleScreen({ game, viewMode }: TitleScreenProps) {
             draggable={false}
           />
         </div>
-        <h1 className="sr-only">Friendly Feud — 40-Round Interactive Party Game</h1>
+        <h1 className="sr-only">
+          Friendly Feud — {allRounds.length}-Round Interactive Party Game
+        </h1>
       </div>
 
-      {/* Subtle Team Name Bar (editable in All-in-One mode; clean matchup banner in TV mode) */}
+      {/* Matchup Bar — Cinematic Read-Only Marquee on TV; Editable Team Inputs in Solo Mode */}
       <div className="title-teams-bar">
-        {isTvOnly ? (
-          <div className="title-teams-readonly">
-            <span className="title-team-badge">{state.team1Name || 'TEAM 1'}</span>
+        {isPureTvDisplay ? (
+          <div className="title-teams-readonly" aria-label="Team Matchup">
+            <div className="title-tv-team">
+              <span className="title-team-badge">{state.team1Name || 'TEAM 1'}</span>
+              {hasActiveProgress && (
+                <span className="title-tv-score-chip">{state.team1Score}</span>
+              )}
+            </div>
             <span className="title-vs-badge">VS</span>
-            <span className="title-team-badge">{state.team2Name || 'TEAM 2'}</span>
+            <div className="title-tv-team">
+              <span className="title-team-badge">{state.team2Name || 'TEAM 2'}</span>
+              {hasActiveProgress && (
+                <span className="title-tv-score-chip">{state.team2Score}</span>
+              )}
+            </div>
           </div>
         ) : (
-          <div className="title-teams-inputs">
+          <div className="title-teams-inputs" onClick={(e) => e.stopPropagation()}>
             <label className="title-team-field">
               <span className="sr-only">Team 1 Name</span>
               <input
@@ -124,44 +148,80 @@ export function TitleScreen({ game, viewMode }: TitleScreenProps) {
         )}
       </div>
 
-      {/* Bottom CTA & Dual-Screen Casting Bar */}
+      {/* Bottom Broadcast Actions (Hidden in Pure TV Cast Mode!) */}
       <div className="title-actions">
-        {!isTvOnly && (
-          <button
-            id="start-game-btn"
-            type="button"
-            className="start-game-btn"
-            onClick={game.startGame}
-          >
-            START GAME
-          </button>
-        )}
+        {!isPureTvDisplay ? (
+          <>
+            <div className="title-primary-cta-row">
+              {hasActiveProgress ? (
+                <>
+                  <button
+                    id="resume-game-btn"
+                    type="button"
+                    className="start-game-btn start-game-btn-gold"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      game.resumeGame();
+                    }}
+                  >
+                    RESUME GAME • R{state.roundIndex + 1}
+                  </button>
+                  <button
+                    id="start-fresh-btn"
+                    type="button"
+                    className="start-fresh-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      game.startGame();
+                    }}
+                  >
+                    NEW GAME
+                  </button>
+                </>
+              ) : (
+                <button
+                  id="start-game-btn"
+                  type="button"
+                  className="start-game-btn start-game-btn-gold"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    game.startGame();
+                  }}
+                >
+                  START GAME
+                </button>
+              )}
+            </div>
 
-        {!isTvOnly && (
-          <div className="title-cast-bar" aria-label="Dual-Screen Party Casting">
-            <span className="title-cast-label">PARTY CASTING:</span>
-            <button
-              id="launch-tv-btn"
-              type="button"
-              className="title-cast-btn"
-              onClick={() => handleOpenWindow('tv')}
+            <div
+              className="title-cast-bar"
+              aria-label="Host on Laptop and Cast to TV"
+              onClick={(e) => e.stopPropagation()}
             >
-              OPEN TV DISPLAY
-            </button>
-            <button
-              id="launch-host-btn"
-              type="button"
-              className="title-cast-btn title-cast-btn-primary"
-              onClick={() => handleOpenWindow('host')}
-            >
-              OPEN HOST CONSOLE
-            </button>
-          </div>
-        )}
-
-        {isTvOnly && (
+              <span className="title-cast-label">HOST ON LAPTOP + CAST TO TV:</span>
+              <button
+                id="launch-host-btn"
+                type="button"
+                className="title-cast-btn title-cast-btn-primary"
+                onClick={() => handleOpenWindow('host')}
+                title="Opens Host Console in a new window and turns this screen into a clean TV broadcast"
+              >
+                OPEN HOST CONSOLE
+              </button>
+              <button
+                id="launch-tv-btn"
+                type="button"
+                className="title-cast-btn"
+                onClick={() => handleOpenWindow('tv')}
+                title="Open a dedicated TV Display window (?view=tv)"
+              >
+                OPEN TV VIEW
+              </button>
+            </div>
+          </>
+        ) : (
           <div className="tv-standby-pill">
-            READY FOR GAME NIGHT • 40 SURVEY ROUNDS
+            LIVE FROM THE STUDIO • {allRounds.length} SURVEY ROUNDS
           </div>
         )}
       </div>

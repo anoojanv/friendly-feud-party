@@ -1,5 +1,4 @@
-import type { GameController } from '../hooks/useGameSync';
-import type { ViewMode } from '../types/game';
+import type { GameController, Multiplier, ViewMode } from '../types/game';
 import { getViewUrl } from '../utils/assets';
 
 interface HostUtilityBarProps {
@@ -10,162 +9,192 @@ interface HostUtilityBarProps {
   onOpenRoundPicker: () => void;
   onToggleHostDrawer: () => void;
   onOpenShortcuts: () => void;
+  onRequestHomeReset?: () => void;
 }
 
 export function HostUtilityBar({
   game,
-  viewMode,
   isFullscreen,
   onToggleFullscreen,
   onOpenRoundPicker,
   onToggleHostDrawer,
   onOpenShortcuts,
+  onRequestHomeReset,
 }: HostUtilityBarProps) {
-  const { state, audioStatus, canUndo } = game;
-  const isTvOnly = viewMode === 'tv';
+  const { state, canUndo, isPureTvDisplay, allRounds } = game;
+
+  const needsTvAudioUnlock = !game.localAudioUnlocked && state.audioTarget === 'tv';
 
   const openWindow = (target: 'tv' | 'host') => {
     window.open(getViewUrl(target), `friendly-feud-${target}`, 'noopener');
   };
 
-  // In pure TV Display mode, keep stage 100% broadcast-clean; only show minimal fullscreen/audio pill on corner hover
-  if (isTvOnly) {
-    return (
-      <>
-        {state.audioTarget === 'tv' && audioStatus.autoplayBlocked && !state.musicMuted && (
-          <button
-            id="tv-audio-unlock-btn"
-            type="button"
-            className="tv-audio-unlock-pill"
-            onClick={() => game.unlockAudio(state.screen === 'round' ? undefined : 'themeFull')}
-          >
-            Click once to enable TV audio
-          </button>
-        )}
+  const handleCycleMultiplier = () => {
+    const next: Multiplier = state.multiplier === 1 ? 2 : state.multiplier === 2 ? 3 : 1;
+    game.setMultiplier(next);
+  };
 
-        <div className="utility-pill-hover-zone is-tv-minimal">
-          <div className="utility-pill" role="toolbar" aria-label="TV Display Controls">
-            <button
-              type="button"
-              className="util-btn"
-              onClick={onToggleFullscreen}
-              title="Toggle Fullscreen (F)"
-            >
-              {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            </button>
-            <button
-              type="button"
-              className="util-btn"
-              onClick={game.toggleMute}
-              title="Mute / Unmute TV Audio (M)"
-            >
-              {state.musicMuted ? 'Unmute' : 'Mute'}
-            </button>
-          </div>
-        </div>
-      </>
-    );
+  const handleUnlockClick = () => {
+    const autoPlay =
+      state.screen === 'title' || state.screen === 'finale' || state.intermission
+        ? 'themeFull'
+        : undefined;
+    game.unlockLocalAudio(autoPlay);
+  };
+
+  const isSoloTitle = !isPureTvDisplay && state.screen === 'title' && !state.intermission;
+  const isTvTitle = isPureTvDisplay && state.screen === 'title' && !state.intermission;
+  const isSoloRound = !isPureTvDisplay && state.screen === 'round' && !state.intermission;
+
+  const audioUnlockPill =
+    needsTvAudioUnlock && !isSoloTitle ? (
+      <button
+        id="tv-audio-unlock-btn"
+        type="button"
+        className={[
+          'tv-audio-unlock-pill',
+          isSoloRound ? 'is-solo-round' : '',
+          isTvTitle ? 'is-tv-title-top' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        onClick={handleUnlockClick}
+      >
+        <span className="tv-audio-unlock-icon" aria-hidden="true">
+          🔊
+        </span>
+        <span>Click anywhere on this TV screen to enable TV sound</span>
+      </button>
+    ) : null;
+
+  // Auto-Clean TV Cast Mode: completely hide top hover utility bar so the TV is 100% broadcast-pure!
+  if (isPureTvDisplay) {
+    return audioUnlockPill;
   }
 
   return (
-    <div className="utility-pill-hover-zone">
-      <div className="utility-pill-handle" aria-hidden="true">
-        HOST ▾
-      </div>
-      <div className="utility-pill" role="toolbar" aria-label="Host Utilities">
-        <button
-          id="util-rounds-btn"
-          type="button"
-          className="util-btn"
-          onClick={onOpenRoundPicker}
-          title="Jump to any round (1–40), edit teams, or go to Final Scores"
-        >
-          {state.screen === 'round'
-            ? `R${state.roundIndex + 1}/40`
-            : state.screen === 'finale'
-              ? 'Finale'
-              : 'Rounds'}
-        </button>
+    <>
+      {audioUnlockPill}
 
-        {state.screen === 'round' && (
+      <div className="utility-pill-hover-zone">
+        <div className="utility-pill-handle" aria-hidden="true">
+          HOST ▾
+        </div>
+        <div className="utility-pill" role="toolbar" aria-label="Host Utilities">
           <button
-            id="util-multiplier-btn"
-            type="button"
-            className={`util-btn ${state.multiplier > 1 ? 'is-accent' : ''}`}
-            onClick={game.cycleMultiplier}
-            title="Cycle Point Multiplier (1× / 2× / 3×)"
-          >
-            {state.multiplier}×
-          </button>
-        )}
-
-        <button
-          id="util-undo-btn"
-          type="button"
-          className="util-btn"
-          onClick={game.undo}
-          disabled={!canUndo}
-          title="Undo last action (Z)"
-        >
-          Undo
-        </button>
-
-        {state.screen === 'round' && (
-          <button
-            id="util-drawer-btn"
+            id="util-rounds-btn"
             type="button"
             className="util-btn"
-            onClick={onToggleHostDrawer}
-            title="Toggle Host Cheat-Sheet Drawer (H)"
+            onClick={onOpenRoundPicker}
+            title="Jump to any round, add custom rounds, or go to Final Scores"
           >
-            Answers
+            {state.screen === 'round'
+              ? `R${state.roundIndex + 1}/${allRounds.length}`
+              : state.screen === 'finale'
+                ? 'Finale'
+                : 'Rounds'}
           </button>
-        )}
 
-        <span className="util-divider" aria-hidden="true" />
+          {state.screen === 'round' && (
+            <button
+              id="util-multiplier-btn"
+              type="button"
+              className={`util-btn ${state.multiplier > 1 ? 'is-accent' : ''}`}
+              onClick={handleCycleMultiplier}
+              title="Cycle Point Multiplier (1× / 2× / 3×)"
+            >
+              {state.multiplier}×
+            </button>
+          )}
 
-        <button
-          id="util-open-host-btn"
-          type="button"
-          className="util-btn"
-          onClick={() => openWindow('host')}
-          title="Open Dedicated Laptop Host Console (?view=host)"
-        >
-          Host Console
-        </button>
+          <button
+            id="util-undo-btn"
+            type="button"
+            className="util-btn"
+            onClick={game.undo}
+            disabled={!canUndo}
+            title="Undo last action (Z)"
+          >
+            Undo
+          </button>
 
-        <button
-          id="util-open-tv-btn"
-          type="button"
-          className="util-btn"
-          onClick={() => openWindow('tv')}
-          title="Open Clean TV Cast Display (?view=tv)"
-        >
-          TV View
-        </button>
+          {state.screen === 'round' && (
+            <button
+              id="util-drawer-btn"
+              type="button"
+              className="util-btn"
+              onClick={onToggleHostDrawer}
+              title="Toggle Host Cheat-Sheet Drawer (H)"
+            >
+              Answers
+            </button>
+          )}
 
-        <span className="util-divider" aria-hidden="true" />
+          <button
+            id="util-intermission-btn"
+            type="button"
+            className={`util-btn ${state.intermission ? 'is-accent' : ''}`}
+            onClick={() => game.toggleIntermission()}
+            title="Toggle Commercial Break / Intermission Screen (I)"
+          >
+            {state.intermission ? 'Live' : 'Break'}
+          </button>
 
-        <button
-          id="util-fullscreen-btn"
-          type="button"
-          className="util-btn"
-          onClick={onToggleFullscreen}
-          title="Toggle Fullscreen (F)"
-        >
-          {isFullscreen ? 'Exit FS' : 'FS'}
-        </button>
+          <button
+            id="util-home-btn"
+            type="button"
+            className="util-btn"
+            onClick={onRequestHomeReset ?? game.goToTitle}
+            title="Return to Title Screen / New Game Reset"
+          >
+            Home
+          </button>
 
-        <button
-          id="util-shortcuts-btn"
-          type="button"
-          className="util-btn"
-          onClick={onOpenShortcuts}
-          title="Keyboard Shortcuts (?)"
-        >
-          ?
-        </button>
+          <span className="util-divider" aria-hidden="true" />
+
+          <button
+            id="util-open-host-btn"
+            type="button"
+            className="util-btn is-accent"
+            onClick={() => openWindow('host')}
+            title="Open Laptop Host Console (?view=host) — turns this tab into pure TV Broadcast Mode"
+          >
+            Host Console
+          </button>
+
+          <button
+            id="util-open-tv-btn"
+            type="button"
+            className="util-btn"
+            onClick={() => openWindow('tv')}
+            title="Open Clean TV Cast Display (?view=tv)"
+          >
+            TV View
+          </button>
+
+          <span className="util-divider" aria-hidden="true" />
+
+          <button
+            id="util-fullscreen-btn"
+            type="button"
+            className="util-btn"
+            onClick={onToggleFullscreen}
+            title="Toggle Fullscreen (F)"
+          >
+            {isFullscreen ? 'Exit FS' : 'FS'}
+          </button>
+
+          <button
+            id="util-shortcuts-btn"
+            type="button"
+            className="util-btn"
+            onClick={onOpenShortcuts}
+            title="Keyboard Shortcuts (?)"
+          >
+            ?
+          </button>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

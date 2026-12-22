@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
-import type { GameController } from './useGameSync';
-import type { ViewMode } from '../types/game';
+import type { GameController, ViewMode } from '../types/game';
 
 interface ShortcutHandlers {
   game: GameController;
@@ -35,8 +34,9 @@ export function useKeyboardShortcuts({
       const key = e.key;
       const lower = key.toLowerCase();
 
-      // In TV Display mode, only allow fullscreen (F) and mute/unmute (M)
-      if (viewMode === 'tv') {
+      // In Pure TV Display mode (either ?view=tv or / while Host Console is live),
+      // only allow Fullscreen (F) and Mute/Unmute (M)
+      if (viewMode === 'tv' || game.isPureTvDisplay) {
         if (lower === 'f') {
           e.preventDefault();
           onToggleFullscreen();
@@ -71,9 +71,15 @@ export function useKeyboardShortcuts({
         return;
       }
 
+      if (lower === 'i') {
+        e.preventDefault();
+        game.toggleIntermission();
+        return;
+      }
+
       if (lower === 'm') {
         e.preventDefault();
-        game.playSound('STOP_MUSIC');
+        game.stopMusic();
         return;
       }
 
@@ -99,12 +105,12 @@ export function useKeyboardShortcuts({
       if (game.state.screen === 'round') {
         if (key >= '1' && key <= '8') {
           e.preventDefault();
-          game.revealTile(Number(key));
+          game.revealTile(Number(key) - 1);
           return;
         }
         if (lower === 'x') {
           e.preventDefault();
-          game.triggerStrike();
+          game.addStrike();
           return;
         }
         if (lower === 's') {
@@ -140,6 +146,11 @@ export function useKeyboardShortcuts({
         if (lower === 'n') {
           e.preventDefault();
           game.nextRound();
+          return;
+        }
+        if (lower === 'p') {
+          e.preventDefault();
+          game.prevRound();
           return;
         }
       }

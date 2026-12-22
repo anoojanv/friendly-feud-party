@@ -1,7 +1,7 @@
 /**
  * Safely resolves a relative public asset path against document.baseURI
- * so the same static build works identically on Netlify ("/"),
- * GitHub Pages ("/<repo>/"), and localhost without leading-slash 404s.
+ * so the same static build works identically on GitHub Pages ("/<repo>/"),
+ * root domains ("/"), and localhost without leading-slash 404s.
  */
 export function resolveAssetUrl(relPath: string): string {
   const clean = relPath.replace(/^\.?\//, '');
