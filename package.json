@@ -1,0 +1,23 @@
+{
+  "name": "friendly-feud-app",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Broadcast-quality interactive Family Feud party game web remake of Friendly_feud-40RoundsV2.pptm with dual-screen TV casting",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2"
+  }
+}
