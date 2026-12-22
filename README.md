@@ -1,6 +1,6 @@
-# Friendly Feud — 40-Round Broadcast Party Web App
+# Friendly Feud — 60-Round + Fast Money Broadcast Party Web App
 
-A prime-time TV broadcast-grade, zero-backend interactive web remake of **`Friendly_feud-40RoundsV2.pptm`**, crafted for effortless party-night hosting and clutter-free dual-screen TV casting from a laptop.
+A prime-time TV broadcast-grade, zero-backend interactive remake of **`Friendly_feud-40RoundsV2.pptm`**, expanded to **60 survey rounds across 8 categories** plus a full **2-Player Fast Money Bonus Round**, crafted for effortless living-room hosting and clutter-free dual-screen TV casting from a laptop.
 
 - **Play Live (GitHub Pages):** https://anoojanv.github.io/friendly-feud-party/
 - **TV Broadcast Stage View:** https://anoojanv.github.io/friendly-feud-party/?view=tv
@@ -14,15 +14,18 @@ A prime-time TV broadcast-grade, zero-backend interactive web remake of **`Frien
 
 ## Broadcast Features & Party Upgrades
 
-Every single one of the **40 built-in survey rounds (320 answers)**, authentic **studio visuals**, and **10 game-show audio assets** were faithfully extracted from the original PowerPoint template—and elevated into a true TV studio experience:
+Every single one of the **40 original survey rounds (preserved verbatim)** plus **20 new crowd-pleasing party rounds** (**60 rounds / 480 answers** across **8 categories**), **5 Fast Money bonus sets (25 lightning questions)**, authentic **studio visuals**, and **22 broadcast audio cues** work together seamlessly in any modern browser:
 
-- **Auto-Clean TV Cast Mode**: Cast the main URL (`/`) or `?view=tv` straight to your TV. The instant you open the **Host Console (`?view=host`)** on your laptop, the TV window automatically switches into a spotless, zero-clutter 16:9 broadcast stage with chasing studio marquee LEDs, glowing active-team scoreboard spotlights, and non-blocking broadcast banners (`FACE-OFF`, `STEAL CHANCE!`, `DOUBLE / TRIPLE POINTS`, `BOARD CLEARED!`).
-- **Web Audio API Studio Sound Engine (18 Broadcast Cues)**: Zero-latency preloaded Web Audio mixing with broadcast dynamics compression, independent **Music** & **SFX** volume sliders, smooth fade-outs, automatic music ducking behind SFX, live TV audio-unlock telemetry, and synthesized TV brass/bell cues (`#1 Top Answer` sparkle chime, `Round Win` big-band fanfare, `Board Cleared` arpeggio, `Face-Off` podium buzz, `3-Strike Steal` tension sting, countdown clock ticks/horn, and `Grand Finale` fanfare).
-- **Zero-Scroll Laptop Host Console**: Studio-director dark control room tuned for 13"–15" laptops with live TV connection & audio status pills, 8 large answer-key cards (with 1-click accidental-reveal undo `↩`), Board Control selector (`Face-Off` | `Team 1` | `Team 2`), 10s/15s Steal Countdown Clock, Intermission Break toggle, Home / New Game Reset modal, and 6-pad soundboard.
-- **Custom Party Rounds**: Add your own inside-joke survey rounds right from the Host Console (persisted in `localStorage` and synced instantaneously to the TV display), plus played/unplayed round tracking and **Random Unplayed** jump.
-- **Full-Screen Broadcast Strikes & Steal Mode**: Clicking Strike (`X`) updates the persistent 1–3 red X indicators, slams a dramatic TV red X overlay with impact shake, and triggers the `STEAL CHANCE!` banner + tension sting on strike 3. Dedicated **Steal Missed (1 X)** (`S`) flashes a single giant X without modifying the 0–3 count.
-- **Undo (`Z`), Multipliers (`1×/2×/3×`), Editable Team Names & Crash-Proof Persistence**: Changing multipliers mid-round recalculates the pot accurately from scored tiles, and automatic `localStorage` persistence ensures an accidental refresh never loses scores.
-- **Exact Original Point Values Preserved**: Includes all 40 original rounds verbatim (including the 5 original non-100 rounds: R19=96, R23=97, R25=97, R29=101, R33=98).
+- **60 Survey Rounds Across 8 Categories**: Organized into ☀️ *Everyday Life*, 🍕 *Food & Drink*, 🏠 *Home & Family*, 🎬 *Pop Culture & Fun*, ✈️ *Travel & Outdoors*, 💼 *Work & Tech*, 🎉 *Party & Celebrations*, and 😂 *Wildcard & Funny* — with category filter chips, unplayed counts per category, **🎲 Random in Category**, and smart **Next Unplayed** progression.
+- **Playable Fast Money Bonus Round (200-Point Chase)**: Full prime-time 5-row × 2-column TV LED Fast Money board (`?view=tv`) paired with a panic-free laptop Host Panel (`⚡ Fast Money`):
+  - **5 Built-In Fast Money Sets** (25 lightning questions) with **1-click survey answer chips** (zero typing stress during the 20s/25s countdown!).
+  - Automatic **`[P1 PICK]` red duplicate flags** during Player 2's turn + giant **`🚨 DUPLICATE "UH-OH!" (D)`** double-buzzer and TV red slam flash.
+  - **`🙈 Hide P1 on TV`** studio curtain masks Player 1's column on the TV automatically when switching to Player 2.
+  - Drift-free wall-clock **20s (P1) / 25s (P2)** digital countdown, single-key **`Space`** Answer → Points reveal stepper, and a 200-point confetti & brass **Grand Champion** celebration!
+- **Non-Blocking TV Top Question Strip (`Off | 📌 Top Strip | 📺 Full Card`)**: Pin the survey question cleanly above the marquee board (with Category pill + docked 3-strike indicators) so guests can always read the question without blocking any of the 8 answer tiles. Flipping any tile while the Full Card is up automatically collapses it to the Top Strip so no answer ever flips invisibly.
+- **Auto-Clean TV Cast Mode & Screen Wake Lock**: Cast `/` or `?view=tv` straight to your TV. Opening `?view=host` automatically puts the TV into spotless 16:9 Pure Broadcast Mode with pulsing **`STEAL CHANCE`** scoreboard spotlights, chasing 72-bulb studio marquee LEDs, and automatic **Screen Wake Lock** (`navigator.wakeLock`) so your laptop/TV never sleeps mid-party.
+- **Web Audio API Studio Sound Engine (22 Broadcast Cues)**: Zero-latency preloaded Web Audio mixing with broadcast dynamics compression, independent **Music** & **SFX** volume sliders, automatic music ducking, live TV audio-unlock + TV music playback telemetry, suspended-context detonation protection, and synthesized studio cues (`#1 Top Answer`, `Round Win`, `Board Cleared`, `Face-Off`, `Steal Sting`, `Mechanical Tile Flip`, `Fast Money "UH-OH!" Duplicate`, `Fast Money 0-Pt Dud`, `200-Pt Fast Money Win`, and `Grand Finale`).
+- **Zero-Scroll Laptop & Tablet Host Console**: Live **Remaining Points (`Remaining: XX pts (N left)`)** readout, non-truncating 2-line answer key cards (with 1-click `↩` unreveal), 0-point accidental award protection, post-award next-step highlights, custom category-tagged party rounds persisted in `localStorage`, and 30-step `Undo (Z)` that always preserves custom rounds.
 
 ---
 
@@ -48,14 +51,17 @@ Active in Host Console and Single-Screen modes (automatically paused while typin
 | Key | Action |
 |---|---|
 | `1` – `8` | Reveal answer tile 1–8 (`#1` plays Top Answer shimmer!) |
-| `X` | Add Strike (1 → 2 → 3 + Steal Chance sting at 3) |
-| `S` | Steal Missed — single giant X + buzzer |
-| `Backspace` | Clear all strikes |
-| `Q` | Toggle Question Banner on TV |
+| `Q` | Cycle TV Question Display: `Off` → `📌 Top Strip` → `📺 Full Card` |
 | `R` | Reveal all remaining answers (unscored) |
+| `X` | Add Strike (1 → 2 → 3 + Steal Chance sting & TV spotlight at 3) |
+| `S` | Steal Missed — single giant X + buzzer |
+| `K` or `Backspace` | Clear all strikes |
+| `T` | Start / Stop 10s Steal Clock *(or 20s/25s clock in Fast Money)* |
 | `A` or `←` | Award Round Pot to Team 1 |
 | `L` or `→` | Award Round Pot to Team 2 |
 | `N` / `P` | Next Round / Previous Round |
+| `Space` *(Fast Money)* | Reveal Next Step (Answer → Points → 200-pt Win Fanfare!) |
+| `D` *(Fast Money)* | Trigger Duplicate **"UH-OH!"** double-buzzer + TV red slam flash |
 | `I` | Toggle TV Intermission Break screen + theme music |
 | `C` | Play Studio Audience Applause |
 | `B` | Play Theme Bumper clip |
@@ -63,7 +69,7 @@ Active in Host Console and Single-Screen modes (automatically paused while typin
 | `Z` | Undo last action (up to 30 steps) |
 | `F` | Toggle Fullscreen |
 | `H` | Toggle Host Answer Key Drawer (solo mode) |
-| `?` / `Esc` | Shortcuts Reference / Close modal or Question Banner |
+| `?` / `Esc` | Shortcuts Reference / Close modal or hide Question |
 
 ---
 

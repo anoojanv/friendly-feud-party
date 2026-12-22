@@ -101,6 +101,29 @@ export function useKeyboardShortcuts({
         return;
       }
 
+      // Fast Money hotkeys
+      if (game.state.screen === 'fast-money') {
+        if (key === ' ') {
+          e.preventDefault();
+          game.revealNextFastMoneyStep();
+          return;
+        }
+        if (lower === 'd') {
+          e.preventDefault();
+          game.triggerFastMoneyDuplicate();
+          return;
+        }
+        if (lower === 't') {
+          e.preventDefault();
+          if (game.state.fastMoney.timerActive) {
+            game.stopFastMoneyTimer();
+          } else {
+            game.startFastMoneyTimer();
+          }
+          return;
+        }
+      }
+
       // Round-specific hotkeys
       if (game.state.screen === 'round') {
         if (key >= '1' && key <= '8') {
@@ -118,14 +141,23 @@ export function useKeyboardShortcuts({
           game.triggerStealMiss();
           return;
         }
-        if (key === 'Backspace') {
+        if (key === 'Backspace' || lower === 'k') {
           e.preventDefault();
           game.clearStrikes();
           return;
         }
+        if (lower === 't') {
+          e.preventDefault();
+          if (game.state.stealTimer.active) {
+            game.stopStealTimer();
+          } else {
+            game.startStealTimer(10);
+          }
+          return;
+        }
         if (lower === 'q') {
           e.preventDefault();
-          game.toggleQuestion();
+          game.cycleQuestionDisplay();
           return;
         }
         if (lower === 'r') {

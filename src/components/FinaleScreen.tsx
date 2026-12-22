@@ -197,6 +197,15 @@ export function FinaleScreen({ game }: FinaleScreenProps) {
       {!isPureTvDisplay ? (
         <div className="finale-actions" onClick={(e) => e.stopPropagation()}>
           <button
+            id="finale-fast-money-btn"
+            type="button"
+            className="finale-fast-money-btn"
+            onClick={() => game.openFastMoney()}
+            title="Launch the Fast Money 200-point bonus round"
+          >
+            ⚡ PLAY FAST MONEY
+          </button>
+          <button
             id="restart-game-btn"
             type="button"
             className="restart-game-btn"

@@ -90,9 +90,23 @@ export function HostUtilityBar({
           >
             {state.screen === 'round'
               ? `R${state.roundIndex + 1}/${allRounds.length}`
-              : state.screen === 'finale'
-                ? 'Finale'
-                : 'Rounds'}
+              : state.screen === 'fast-money'
+                ? 'Rounds'
+                : state.screen === 'finale'
+                  ? 'Finale'
+                  : 'Rounds'}
+          </button>
+
+          <button
+            id="util-fast-money-btn"
+            type="button"
+            className={`util-btn ${state.screen === 'fast-money' ? 'is-accent' : ''}`}
+            onClick={() =>
+              state.screen === 'fast-money' ? game.resumeGame() : game.openFastMoney()
+            }
+            title="Launch or exit the Fast Money bonus round"
+          >
+            ⚡ Fast Money
           </button>
 
           {state.screen === 'round' && (

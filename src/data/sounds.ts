@@ -16,7 +16,11 @@ export type SoundId =
   | 'resetChimes' // Authentic reset chimes
   | 'uiClick' // Authentic crisp UI click
   | 'revealAll' // Authentic reveal-all explode/sweep
-  | 'finaleFanfare'; // Grand TV finale victory brass chord + theme launch
+  | 'finaleFanfare' // Grand TV finale victory brass chord + theme launch
+  | 'fastMoneyDuplicate' // Classic Fast Money "UH-OH!" double-buzzer
+  | 'fastMoneyZero' // Short flat survey "zero points" low dud buzz
+  | 'fastMoneyWin' // Triumphant 200-point Fast Money Grand Champion fanfare + applause
+  | 'tileFlip'; // Subtle crisp 70ms mechanical board flip-clack
 
 export interface SoundAsset {
   id: SoundId;
@@ -147,5 +151,29 @@ export const SOUND_ASSETS: Record<SoundId, SoundAsset> = {
     category: 'sfx',
     defaultVolume: 0.92,
     label: 'Grand Finale Fanfare',
+  },
+  fastMoneyDuplicate: {
+    id: 'fastMoneyDuplicate',
+    category: 'sfx',
+    defaultVolume: 0.9,
+    label: 'Fast Money Duplicate ("Uh-Oh!")',
+  },
+  fastMoneyZero: {
+    id: 'fastMoneyZero',
+    category: 'sfx',
+    defaultVolume: 0.86,
+    label: 'Fast Money Zero Points',
+  },
+  fastMoneyWin: {
+    id: 'fastMoneyWin',
+    category: 'sfx',
+    defaultVolume: 0.94,
+    label: 'Fast Money 200-Pt Win Fanfare',
+  },
+  tileFlip: {
+    id: 'tileFlip',
+    category: 'sfx',
+    defaultVolume: 0.62,
+    label: 'Board Tile Flip Clack',
   },
 };

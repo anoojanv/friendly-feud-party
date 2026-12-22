@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BroadcastBanner } from './components/BroadcastBanner';
 import { CustomRoundModal } from './components/CustomRoundModal';
+import { FastMoneyScreen } from './components/FastMoneyScreen';
 import { FinaleScreen } from './components/FinaleScreen';
 import { HostCheatDrawer } from './components/HostCheatDrawer';
 import { HomeResetModal, HostConsole, ResetScoresModal } from './components/HostConsole';
@@ -12,12 +13,15 @@ import { ShortcutsModal } from './components/ShortcutsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { useGameSync } from './hooks/useGameSync';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { useWakeLock } from './hooks/useWakeLock';
 import type { ViewMode } from './types/game';
 import { getInitialViewMode } from './utils/assets';
 
 export function App() {
   const [viewMode] = useState<ViewMode>(() => getInitialViewMode());
   const game = useGameSync(viewMode);
+  // Keep laptop / cast TV screen awake during the party (graceful no-op if unsupported)
+  const wakeLock = useWakeLock(true);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -27,16 +31,16 @@ export function App() {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showHostDrawer, setShowHostDrawer] = useState(false);
 
-  // Keep document title informative per active display role
+  // Keep document title informative per active display role & dynamic round count
   useEffect(() => {
     if (viewMode === 'host') {
       document.title = 'Friendly Feud — Host Console';
     } else if (game.isPureTvDisplay) {
       document.title = 'Friendly Feud — TV Broadcast Stage';
     } else {
-      document.title = 'Friendly Feud — 40-Round Interactive Party Game';
+      document.title = `Friendly Feud — ${game.allRounds.length}-Round Interactive Party Game`;
     }
-  }, [viewMode, game.isPureTvDisplay]);
+  }, [viewMode, game.isPureTvDisplay, game.allRounds.length]);
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -81,8 +85,8 @@ export function App() {
       setShowHostDrawer(false);
       return;
     }
-    if (game.state.questionVisible) {
-      game.setQuestionVisible(false);
+    if (game.state.questionDisplayMode !== 'off') {
+      game.setQuestionDisplayMode('off');
     }
   }, [
     showResetConfirm,
@@ -143,6 +147,7 @@ export function App() {
         <HostConsole
           game={game}
           isFullscreen={isFullscreen}
+          wakeLockActive={wakeLock.isActive}
           onToggleFullscreen={toggleFullscreen}
           onOpenRoundPicker={() => setShowRoundPicker(true)}
           onOpenCustomRound={() => setShowCustomRound(true)}
@@ -200,6 +205,10 @@ export function App() {
             viewMode={viewMode}
             onRequestResetScore={() => setShowResetConfirm(true)}
           />
+        )}
+
+        {game.state.screen === 'fast-money' && (
+          <FastMoneyScreen game={game} viewMode={viewMode} />
         )}
 
         {game.state.screen === 'finale' && <FinaleScreen game={game} viewMode={viewMode} />}

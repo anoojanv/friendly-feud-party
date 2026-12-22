@@ -38,6 +38,9 @@ const DUCK_PROFILES: Partial<Record<SoundId, DuckProfile>> = {
   applause: { level: 0.34, holdMs: 2600 },
   timerBuzzer: { level: 0.3, holdMs: 1150 },
   finaleFanfare: { level: 0.22, holdMs: 1900 },
+  fastMoneyDuplicate: { level: 0.28, holdMs: 650 },
+  fastMoneyZero: { level: 0.34, holdMs: 550 },
+  fastMoneyWin: { level: 0.22, holdMs: 3400 },
 };
 
 const MUSIC_FADE_IN_MS = 250;
@@ -95,7 +98,7 @@ class StudioSoundEngine {
 
   private activeMusic: ActiveMusic | null = null;
   private pendingMusicId: SoundId | null = null;
-  private activeSources = new Set<AudioScheduledSourceNode>();
+  private activeSources = new Map<AudioScheduledSourceNode, (() => void) | undefined>();
   private activeHtmlSfx = new Set<HTMLAudioElement>();
   private scheduledTimers = new Set<number>();
   private finaleHandoffTimer: number | null = null;
@@ -858,13 +861,18 @@ class StudioSoundEngine {
     }
 
     // Stop all active Web Audio SFX & synth sources
-    this.activeSources.forEach((src) => {
+    this.activeSources.forEach((cleanup, src) => {
       try {
         src.onended = null;
         src.stop();
         src.disconnect();
       } catch {
         // Ignore already-ended nodes
+      }
+      try {
+        cleanup?.();
+      } catch {
+        // Ignore cleanup errors
       }
     });
     this.activeSources.clear();
@@ -905,19 +913,32 @@ class StudioSoundEngine {
       return;
     }
 
-    // SFX path: ensure AudioContext & resume if needed
+    // SFX path: NEVER schedule buffered or synthesized SFX onto a suspended AudioContext.
+    // Scheduling onto a suspended context pins every node to frozen currentTime === 0,
+    // causing every missed ding/buzzer to detonate simultaneously on the first user click.
     const ctx = this.ensureContext();
-    if (ctx && ctx.state === 'suspended') {
-      void ctx
-        .resume()
-        .then(() => {
-          if (ctx.state === 'running') {
-            this.updateUnlockedState(true);
-          }
-        })
-        .catch(() => {
-          // Will unlock on next gesture
-        });
+    if (ctx) {
+      if (ctx.state !== 'running' || !this.isUnlocked()) {
+        if (ctx.state === 'suspended') {
+          void ctx
+            .resume()
+            .then(() => {
+              if (ctx.state === 'running') {
+                this.updateUnlockedState(true);
+                this.flushPendingMusic();
+              }
+            })
+            .catch(() => {
+              // Will unlock cleanly on next user gesture
+            });
+        }
+        return;
+      }
+      if (!this.unlocked) {
+        this.updateUnlockedState(true);
+      }
+    } else if (!this.isUnlocked()) {
+      return;
     }
 
     // Auto-duck background music for prominent SFX
@@ -997,6 +1018,37 @@ class StudioSoundEngine {
         this.scheduleFinaleThemeHandoff();
         return;
 
+      case 'fastMoneyDuplicate':
+        if (ctx && this.sfxGain) {
+          this.synthFastMoneyDuplicate(ctx, asset.defaultVolume);
+        } else {
+          this.playBufferOrFallback('wrongBuzzer', asset.defaultVolume);
+        }
+        return;
+
+      case 'fastMoneyZero':
+        if (ctx && this.sfxGain) {
+          this.synthFastMoneyZero(ctx, asset.defaultVolume);
+        } else {
+          this.playBufferOrFallback('wrongBuzzer', asset.defaultVolume * 0.75);
+        }
+        return;
+
+      case 'fastMoneyWin':
+        if (ctx && this.sfxGain) {
+          this.synthFastMoneyWin(ctx, asset.defaultVolume);
+        }
+        this.scheduleDelayed(380, () => {
+          this.playBufferOrFallback('applause', 0.82, 260);
+        });
+        return;
+
+      case 'tileFlip':
+        if (ctx && this.sfxGain) {
+          this.synthTileFlip(ctx, asset.defaultVolume);
+        }
+        return;
+
       case 'correctDing':
       case 'applause':
       case 'skipWhoosh':
@@ -1041,6 +1093,9 @@ class StudioSoundEngine {
 
   private playBufferOrFallback(id: SoundId, volume: number, fadeInMs = 0): void {
     const ctx = this.ctx;
+    if (ctx && ctx.state !== 'running') {
+      return;
+    }
     const buffer = this.decodedBuffers.get(id);
 
     if (ctx && this.sfxGain && buffer) {
@@ -1062,12 +1117,7 @@ class StudioSoundEngine {
       gain.connect(this.sfxGain);
 
       this.trackSource(source, () => {
-        try {
-          source.disconnect();
-          gain.disconnect();
-        } catch {
-          // Ignore disconnect errors
-        }
+        this.disconnectNodes([source, gain]);
       });
 
       source.start(now);
@@ -1110,11 +1160,43 @@ class StudioSoundEngine {
     }
   }
 
+  private disconnectNodes(nodes: Array<AudioNode | null | undefined>): void {
+    for (const node of nodes) {
+      if (!node) continue;
+      try {
+        node.disconnect();
+      } catch {
+        // Ignore already-disconnected node errors
+      }
+    }
+  }
+
   private trackSource(source: AudioScheduledSourceNode, onCleanup?: () => void): void {
-    this.activeSources.add(source);
+    let cleaned = false;
+    const runCleanup = onCleanup
+      ? () => {
+          if (cleaned) return;
+          cleaned = true;
+          onCleanup();
+        }
+      : undefined;
+
+    this.activeSources.set(source, runCleanup);
     source.onended = () => {
       this.activeSources.delete(source);
-      onCleanup?.();
+      runCleanup?.();
+    };
+  }
+
+  private createVoiceCleanup(totalSources: number, nodes: Array<AudioNode | null | undefined>): () => void {
+    let remaining = Math.max(1, totalSources);
+    let released = false;
+    return () => {
+      remaining -= 1;
+      if (remaining <= 0 && !released) {
+        released = true;
+        this.disconnectNodes(nodes);
+      }
     };
   }
 
@@ -1138,10 +1220,13 @@ class StudioSoundEngine {
 
     const brightness = options?.brightness ?? 5.2;
     const pan = options?.pan ?? 0;
-    const attack = options?.attack ?? 0.022;
+    const safeDuration = Math.max(0.03, duration);
+    const safeAttack = Math.min(safeDuration * 0.45, Math.max(0.005, options?.attack ?? 0.022));
+    const safeVelocity = Math.max(0.001, velocity);
     const reverbSend = options?.reverbSend ?? 0.3;
-    const release = Math.min(0.24, Math.max(0.08, duration * 0.25));
-    const endTime = startTime + duration + release;
+    const release = Math.min(0.24, Math.max(0.08, safeDuration * 0.25));
+    const noteEnd = startTime + safeDuration;
+    const endTime = noteEnd + release;
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -1151,34 +1236,55 @@ class StudioSoundEngine {
     const peakCutoff = Math.min(12000, Math.max(600, freq * brightness));
     const sustainCutoff = Math.min(9500, Math.max(420, freq * (brightness * 0.58)));
 
-    filter.frequency.setValueAtTime(startCutoff, startTime);
-    filter.frequency.exponentialRampToValueAtTime(peakCutoff, startTime + Math.min(0.055, attack * 2.2));
-    filter.frequency.exponentialRampToValueAtTime(
-      sustainCutoff,
-      startTime + Math.max(0.09, duration * 0.65),
+    // Strictly increasing filter timestamps (safe across Safari & Chrome for any duration)
+    const filterPeakTime = Math.min(
+      endTime - 0.02,
+      startTime + Math.min(0.055, Math.max(0.012, safeAttack * 2.2)),
     );
+    const filterSustainTime = Math.max(
+      filterPeakTime + 0.015,
+      Math.min(noteEnd, startTime + Math.max(0.09, safeDuration * 0.65)),
+    );
+
+    filter.frequency.setValueAtTime(startCutoff, startTime);
+    filter.frequency.exponentialRampToValueAtTime(peakCutoff, filterPeakTime);
+    if (filterSustainTime < endTime - 0.005) {
+      filter.frequency.exponentialRampToValueAtTime(sustainCutoff, filterSustainTime);
+    }
     filter.frequency.exponentialRampToValueAtTime(startCutoff, endTime);
+
+    // Strictly increasing smooth gain envelope (eliminates Safari duplicate-timestamp clicks)
+    const attackEnd = startTime + safeAttack;
+    const decayTime = attackEnd + 0.08;
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, startTime);
-    env.gain.linearRampToValueAtTime(velocity, startTime + attack);
-    env.gain.setValueAtTime(velocity * 0.86, startTime + Math.min(duration, attack + 0.08));
-    env.gain.setValueAtTime(velocity * 0.78, startTime + duration);
+    env.gain.linearRampToValueAtTime(safeVelocity, attackEnd);
+    if (decayTime < noteEnd - 0.01) {
+      env.gain.linearRampToValueAtTime(safeVelocity * 0.86, decayTime);
+    }
+    if (noteEnd > attackEnd + 0.005) {
+      env.gain.linearRampToValueAtTime(safeVelocity * 0.78, noteEnd);
+    }
     env.gain.exponentialRampToValueAtTime(0.0001, endTime);
 
     const outNode = this.createPanner(ctx, pan, this.sfxGain);
     filter.connect(env);
     env.connect(outNode);
 
+    let send: GainNode | null = null;
     if (this.reverbInput && reverbSend > 0) {
-      const send = ctx.createGain();
+      send = ctx.createGain();
       send.gain.value = reverbSend;
       env.connect(send);
       send.connect(this.reverbInput);
     }
 
-    // Dual detuned saws for lush studio brass section width
+    // Dual detuned saws + warm horn fundamental reinforcement (3 oscillators total)
     const detunes = [-6.5, 6.5];
+    const cleanupNodes: Array<AudioNode | null | undefined> = [filter, env, outNode, send];
+    const voiceCleanup = this.createVoiceCleanup(detunes.length + 1, cleanupNodes);
+
     for (const cents of detunes) {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
@@ -1188,12 +1294,12 @@ class StudioSoundEngine {
       g.gain.value = 0.42;
       osc.connect(g);
       g.connect(filter);
-      this.trackSource(osc);
+      cleanupNodes.push(osc, g);
+      this.trackSource(osc, voiceCleanup);
       osc.start(startTime);
       osc.stop(endTime + 0.02);
     }
 
-    // Warm horn fundamental reinforcement
     const body = ctx.createOscillator();
     body.type = 'triangle';
     body.frequency.setValueAtTime(freq * 0.5, startTime);
@@ -1201,7 +1307,8 @@ class StudioSoundEngine {
     bodyGain.gain.value = 0.28;
     body.connect(bodyGain);
     bodyGain.connect(filter);
-    this.trackSource(body);
+    cleanupNodes.push(body, bodyGain);
+    this.trackSource(body, voiceCleanup);
     body.start(startTime);
     body.stop(endTime + 0.02);
   }
@@ -1228,22 +1335,27 @@ class StudioSoundEngine {
       { ratio: 4.0, gain: 0.08, decayMult: 0.18, type: 'sine' },
     ];
 
+    const activePartials = partials.filter((p) => freq * p.ratio <= ctx.sampleRate * 0.45);
+    if (activePartials.length === 0) return;
+
     const outNode = this.createPanner(ctx, pan, this.sfxGain);
     const bus = ctx.createGain();
     bus.gain.value = velocity;
     bus.connect(outNode);
 
+    let send: GainNode | null = null;
     if (this.reverbInput && reverbSend > 0) {
-      const send = ctx.createGain();
+      send = ctx.createGain();
       send.gain.value = reverbSend;
       bus.connect(send);
       send.connect(this.reverbInput);
     }
 
-    for (const p of partials) {
-      const pFreq = freq * p.ratio;
-      if (pFreq > ctx.sampleRate * 0.45) continue;
+    const cleanupNodes: Array<AudioNode | null | undefined> = [bus, outNode, send];
+    const voiceCleanup = this.createVoiceCleanup(activePartials.length, cleanupNodes);
 
+    for (const p of activePartials) {
+      const pFreq = freq * p.ratio;
       const osc = ctx.createOscillator();
       osc.type = p.type;
       osc.frequency.setValueAtTime(pFreq, startTime);
@@ -1251,12 +1363,13 @@ class StudioSoundEngine {
       const env = ctx.createGain();
       const partialDur = Math.max(0.05, duration * p.decayMult);
       env.gain.setValueAtTime(0.0001, startTime);
-      env.gain.linearRampToValueAtTime(p.gain, startTime + 0.003);
+      env.gain.linearRampToValueAtTime(Math.max(0.001, p.gain), startTime + 0.003);
       env.gain.exponentialRampToValueAtTime(0.0001, startTime + partialDur);
 
       osc.connect(env);
       env.connect(bus);
-      this.trackSource(osc);
+      cleanupNodes.push(osc, env);
+      this.trackSource(osc, voiceCleanup);
       osc.start(startTime);
       osc.stop(startTime + partialDur + 0.02);
     }
@@ -1275,6 +1388,9 @@ class StudioSoundEngine {
   ): void {
     if (!this.sfxGain) return;
 
+    const safeDuration = Math.max(0.04, duration);
+    const safeVelocity = Math.max(0.001, velocity);
+
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(Math.min(10000, freq * 6.5), startTime);
@@ -1282,15 +1398,16 @@ class StudioSoundEngine {
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, startTime);
-    env.gain.linearRampToValueAtTime(velocity, startTime + 0.004);
-    env.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    env.gain.linearRampToValueAtTime(safeVelocity, startTime + 0.004);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + safeDuration);
 
     const outNode = this.createPanner(ctx, pan, this.sfxGain);
     filter.connect(env);
     env.connect(outNode);
 
+    let send: GainNode | null = null;
     if (this.reverbInput) {
-      const send = ctx.createGain();
+      send = ctx.createGain();
       send.gain.value = 0.34;
       env.connect(send);
       send.connect(this.reverbInput);
@@ -1310,12 +1427,21 @@ class StudioSoundEngine {
     overtone.connect(overtoneGain);
     overtoneGain.connect(filter);
 
-    this.trackSource(tri);
-    this.trackSource(overtone);
+    const voiceCleanup = this.createVoiceCleanup(2, [
+      tri,
+      overtone,
+      overtoneGain,
+      filter,
+      env,
+      outNode,
+      send,
+    ]);
+    this.trackSource(tri, voiceCleanup);
+    this.trackSource(overtone, voiceCleanup);
     tri.start(startTime);
     overtone.start(startTime);
-    tri.stop(startTime + duration + 0.02);
-    overtone.stop(startTime + duration + 0.02);
+    tri.stop(startTime + safeDuration + 0.02);
+    overtone.stop(startTime + safeDuration + 0.02);
   }
 
   /**
@@ -1331,6 +1457,9 @@ class StudioSoundEngine {
   ): void {
     if (!this.sfxGain) return;
 
+    const safeDuration = Math.max(0.04, duration);
+    const safeVelocity = Math.max(0.001, velocity);
+
     const osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(startFreq, startTime);
@@ -1338,20 +1467,23 @@ class StudioSoundEngine {
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, startTime);
-    env.gain.linearRampToValueAtTime(velocity, startTime + 0.008);
-    env.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    env.gain.linearRampToValueAtTime(safeVelocity, startTime + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + safeDuration);
 
     osc.connect(env);
     env.connect(this.sfxGain);
+    let send: GainNode | null = null;
     if (this.reverbInput) {
-      const send = ctx.createGain();
+      send = ctx.createGain();
       send.gain.value = 0.22;
       env.connect(send);
       send.connect(this.reverbInput);
     }
-    this.trackSource(osc);
+    this.trackSource(osc, () => {
+      this.disconnectNodes([osc, env, send]);
+    });
     osc.start(startTime);
-    osc.stop(startTime + duration + 0.03);
+    osc.stop(startTime + safeDuration + 0.03);
 
     // Subtle felt mallet impact transient
     const noise = ctx.createBufferSource();
@@ -1363,13 +1495,15 @@ class StudioSoundEngine {
 
     const nEnv = ctx.createGain();
     nEnv.gain.setValueAtTime(0.0001, startTime);
-    nEnv.gain.linearRampToValueAtTime(velocity * 0.35, startTime + 0.004);
+    nEnv.gain.linearRampToValueAtTime(safeVelocity * 0.35, startTime + 0.004);
     nEnv.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.055);
 
     noise.connect(bp);
     bp.connect(nEnv);
     nEnv.connect(this.sfxGain);
-    this.trackSource(noise);
+    this.trackSource(noise, () => {
+      this.disconnectNodes([noise, bp, nEnv]);
+    });
     noise.start(startTime);
     noise.stop(startTime + 0.065);
   }
@@ -1413,13 +1547,15 @@ class StudioSoundEngine {
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(0.28 * volume, t + 0.01);
+    env.gain.linearRampToValueAtTime(Math.max(0.001, 0.28 * volume), t + 0.01);
     env.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
 
     osc.connect(lp);
     lp.connect(env);
     env.connect(this.sfxGain);
-    this.trackSource(osc);
+    this.trackSource(osc, () => {
+      this.disconnectNodes([osc, lp, env]);
+    });
     osc.start(t);
     osc.stop(t + 0.34);
   }
@@ -1612,12 +1748,14 @@ class StudioSoundEngine {
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(0.46 * volume, t + 0.002);
+    env.gain.linearRampToValueAtTime(Math.max(0.001, 0.46 * volume), t + 0.002);
     env.gain.exponentialRampToValueAtTime(0.0001, t + 0.048);
 
     osc.connect(env);
     env.connect(this.sfxGain);
-    this.trackSource(osc);
+    this.trackSource(osc, () => {
+      this.disconnectNodes([osc, env]);
+    });
     osc.start(t);
     osc.stop(t + 0.055);
 
@@ -1628,12 +1766,14 @@ class StudioSoundEngine {
 
     const cEnv = ctx.createGain();
     cEnv.gain.setValueAtTime(0.0001, t);
-    cEnv.gain.linearRampToValueAtTime(0.22 * volume, t + 0.0015);
+    cEnv.gain.linearRampToValueAtTime(Math.max(0.001, 0.22 * volume), t + 0.0015);
     cEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.018);
 
     click.connect(cEnv);
     cEnv.connect(this.sfxGain);
-    this.trackSource(click);
+    this.trackSource(click, () => {
+      this.disconnectNodes([click, cEnv]);
+    });
     click.start(t);
     click.stop(t + 0.025);
   }
@@ -1649,23 +1789,29 @@ class StudioSoundEngine {
     const playHornBlast = (start: number, dur: number, vel: number) => {
       if (!this.sfxGain) return;
 
+      const safeDur = Math.max(0.06, dur);
+      const safeVel = Math.max(0.001, vel);
+
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(1150, start);
-      filter.frequency.exponentialRampToValueAtTime(780, start + dur);
+      filter.frequency.exponentialRampToValueAtTime(780, start + safeDur);
       filter.Q.value = 2.1;
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, start);
-      env.gain.linearRampToValueAtTime(vel, start + 0.014);
-      env.gain.setValueAtTime(vel * 0.92, start + dur - 0.04);
-      env.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.06);
+      env.gain.linearRampToValueAtTime(safeVel, start + 0.014);
+      if (safeDur > 0.065) {
+        env.gain.linearRampToValueAtTime(safeVel * 0.92, start + safeDur - 0.04);
+      }
+      env.gain.exponentialRampToValueAtTime(0.0001, start + safeDur + 0.06);
 
       filter.connect(env);
       env.connect(this.sfxGain);
 
+      let send: GainNode | null = null;
       if (this.reverbInput) {
-        const send = ctx.createGain();
+        send = ctx.createGain();
         send.gain.value = 0.16;
         env.connect(send);
         send.connect(this.reverbInput);
@@ -1679,6 +1825,9 @@ class StudioSoundEngine {
         { freq: 246.94, detune: -4, type: 'triangle', gain: 0.22 },
       ];
 
+      const cleanupNodes: Array<AudioNode | null | undefined> = [filter, env, send];
+      const voiceCleanup = this.createVoiceCleanup(voices.length, cleanupNodes);
+
       for (const v of voices) {
         const osc = ctx.createOscillator();
         osc.type = v.type;
@@ -1688,9 +1837,10 @@ class StudioSoundEngine {
         g.gain.value = v.gain;
         osc.connect(g);
         g.connect(filter);
-        this.trackSource(osc);
+        cleanupNodes.push(osc, g);
+        this.trackSource(osc, voiceCleanup);
         osc.start(start);
-        osc.stop(start + dur + 0.08);
+        osc.stop(start + safeDur + 0.08);
       }
     };
 
@@ -1748,6 +1898,300 @@ class StudioSoundEngine {
       const pan = -0.45 + (i / (sparkle.length - 1)) * 0.9;
       this.playBellChime(ctx, freq, grandStart + 0.04 + i * 0.07, 1.15, 0.25 * volume, pan, 0.48);
     });
+  }
+
+  /**
+   * Classic Family Feud Fast Money "UH-OH!" double-buzzer:
+   * Two crisp staccato descending game-show buzz blasts ~150ms apart!
+   */
+  private synthFastMoneyDuplicate(ctx: AudioContext, volume: number): void {
+    if (!this.sfxGain) return;
+    const t = ctx.currentTime;
+
+    const playBuzzBlast = (
+      start: number,
+      dur: number,
+      release: number,
+      vel: number,
+      voices: Array<{ freq: number; endRatio: number; type: OscillatorType; gain: number; detune: number }>,
+    ) => {
+      if (!this.sfxGain) return;
+
+      const safeDur = Math.max(0.06, dur);
+      const safeVel = Math.max(0.001, vel);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.value = 2.3;
+      filter.frequency.setValueAtTime(1420, start);
+      filter.frequency.exponentialRampToValueAtTime(840, start + safeDur);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.linearRampToValueAtTime(safeVel, start + 0.008);
+      env.gain.linearRampToValueAtTime(safeVel * 0.9, start + safeDur - 0.015);
+      env.gain.exponentialRampToValueAtTime(0.0001, start + safeDur + release);
+
+      filter.connect(env);
+      env.connect(this.sfxGain);
+
+      let send: GainNode | null = null;
+      if (this.reverbInput) {
+        send = ctx.createGain();
+        send.gain.value = 0.14;
+        env.connect(send);
+        send.connect(this.reverbInput);
+      }
+
+      const cleanupNodes: Array<AudioNode | null | undefined> = [filter, env, send];
+      const voiceCleanup = this.createVoiceCleanup(voices.length, cleanupNodes);
+
+      for (const v of voices) {
+        const osc = ctx.createOscillator();
+        osc.type = v.type;
+        osc.frequency.setValueAtTime(v.freq, start);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, v.freq * v.endRatio), start + safeDur);
+        osc.detune.setValueAtTime(v.detune, start);
+
+        const g = ctx.createGain();
+        g.gain.value = v.gain;
+        osc.connect(g);
+        g.connect(filter);
+        cleanupNodes.push(osc, g);
+        this.trackSource(osc, voiceCleanup);
+        osc.start(start);
+        osc.stop(start + safeDur + release + 0.02);
+      }
+    };
+
+    // Blast 1 ("UH-"): bright staccato upper buzz cluster (Bb2 + F3 + Bb3 + B3 reed grit)
+    playBuzzBlast(t, 0.115, 0.028, 0.56 * volume, [
+      { freq: 116.54, endRatio: 0.97, type: 'sawtooth', gain: 0.34, detune: -5 },
+      { freq: 174.61, endRatio: 0.97, type: 'square', gain: 0.24, detune: 4 },
+      { freq: 233.08, endRatio: 0.97, type: 'sawtooth', gain: 0.28, detune: -6 },
+      { freq: 246.94, endRatio: 0.97, type: 'sawtooth', gain: 0.18, detune: 7 },
+    ]);
+
+    // Blast 2 ("-OH!"): ~150ms later, distinctly lower descending buzz cluster (G2 + D3 + G3 + Ab3)
+    playBuzzBlast(t + 0.15, 0.155, 0.042, 0.6 * volume, [
+      { freq: 98.0, endRatio: 0.93, type: 'sawtooth', gain: 0.36, detune: -5 },
+      { freq: 146.83, endRatio: 0.93, type: 'square', gain: 0.24, detune: 4 },
+      { freq: 196.0, endRatio: 0.93, type: 'sawtooth', gain: 0.28, detune: -7 },
+      { freq: 207.65, endRatio: 0.93, type: 'sawtooth', gain: 0.2, detune: 6 },
+    ]);
+  }
+
+  /**
+   * Short flat survey "zero points" low dud buzz ("ERRT" ~220ms) when a Fast Money answer scores 0.
+   */
+  private synthFastMoneyZero(ctx: AudioContext, volume: number): void {
+    if (!this.sfxGain) return;
+    const t = ctx.currentTime;
+    const holdDur = 0.185;
+    const endTime = t + 0.22;
+    const safeVel = Math.max(0.001, 0.54 * volume);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 1.85;
+    filter.frequency.setValueAtTime(920, t);
+    filter.frequency.exponentialRampToValueAtTime(600, t + holdDur);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(safeVel, t + 0.01);
+    env.gain.linearRampToValueAtTime(safeVel * 0.88, t + holdDur);
+    env.gain.exponentialRampToValueAtTime(0.0001, endTime);
+
+    filter.connect(env);
+    env.connect(this.sfxGain);
+
+    let send: GainNode | null = null;
+    if (this.reverbInput) {
+      send = ctx.createGain();
+      send.gain.value = 0.1;
+      env.connect(send);
+      send.connect(this.reverbInput);
+    }
+
+    // Dry deadpan flat buzz cluster (A2 + Bb2 beating dissonance + E3 + A3)
+    const voices: Array<{ freq: number; type: OscillatorType; gain: number; detune: number }> = [
+      { freq: 110.0, type: 'sawtooth', gain: 0.36, detune: -4 },
+      { freq: 116.54, type: 'square', gain: 0.22, detune: 5 },
+      { freq: 164.81, type: 'sawtooth', gain: 0.22, detune: -3 },
+      { freq: 220.0, type: 'triangle', gain: 0.2, detune: 4 },
+    ];
+
+    const cleanupNodes: Array<AudioNode | null | undefined> = [filter, env, send];
+    const voiceCleanup = this.createVoiceCleanup(voices.length, cleanupNodes);
+
+    for (const v of voices) {
+      const osc = ctx.createOscillator();
+      osc.type = v.type;
+      osc.frequency.setValueAtTime(v.freq, t);
+      osc.frequency.exponentialRampToValueAtTime(v.freq * 0.965, t + holdDur);
+      osc.detune.setValueAtTime(v.detune, t);
+
+      const g = ctx.createGain();
+      g.gain.value = v.gain;
+      osc.connect(g);
+      g.connect(filter);
+      cleanupNodes.push(osc, g);
+      this.trackSource(osc, voiceCleanup);
+      osc.start(t);
+      osc.stop(endTime + 0.02);
+    }
+  }
+
+  /**
+   * Triumphant 200-point Fast Money Grand Champion fanfare:
+   * Energetic rising big-band brass + timpani roll + shimmering bell/harp cascade
+   * (paired with applause MP3 swell in play()).
+   */
+  private synthFastMoneyWin(ctx: AudioContext, volume: number): void {
+    const t = ctx.currentTime;
+
+    // Energetic timpani pickup into championship downbeat
+    this.playTimpaniHit(ctx, 130, 98.0, t, 0.2, 0.36 * volume); // G2
+    this.playTimpaniHit(ctx, 140, 110.0, t + 0.13, 0.2, 0.38 * volume); // A2
+    this.playTimpaniHit(ctx, 152, 123.47, t + 0.26, 0.22, 0.42 * volume); // B2
+    this.playTimpaniHit(ctx, 175, 130.81, t + 0.41, 1.15, 0.56 * volume); // C3 boom
+
+    // Syncopated rising big-band brass motif: G4/C5 -> A4/D5 -> B4/E5 -> Grand Cmaj9!
+    this.playBrassVoice(ctx, 392.0, t, 0.11, 0.26 * volume, { brightness: 5.6, pan: -0.25, attack: 0.014 });
+    this.playBrassVoice(ctx, 523.25, t, 0.11, 0.26 * volume, { brightness: 6.0, pan: 0.25, attack: 0.014 });
+
+    this.playBrassVoice(ctx, 440.0, t + 0.13, 0.11, 0.28 * volume, { brightness: 5.8, pan: -0.2, attack: 0.014 });
+    this.playBrassVoice(ctx, 587.33, t + 0.13, 0.11, 0.28 * volume, { brightness: 6.2, pan: 0.2, attack: 0.014 });
+
+    this.playBrassVoice(ctx, 493.88, t + 0.26, 0.13, 0.3 * volume, { brightness: 6.0, pan: -0.15, attack: 0.014 });
+    this.playBrassVoice(ctx, 659.25, t + 0.26, 0.13, 0.3 * volume, { brightness: 6.4, pan: 0.15, attack: 0.014 });
+
+    // Giant 200-point Grand Champion Cmaj9 big-band horn chord
+    const downbeat = t + 0.41;
+    const champChord = [
+      { freq: 130.81, vel: 0.24, pan: 0.0, bright: 3.6 }, // C3 bass horn
+      { freq: 196.0, vel: 0.22, pan: -0.42, bright: 4.2 }, // G3
+      { freq: 261.63, vel: 0.22, pan: 0.42, bright: 4.8 }, // C4
+      { freq: 329.63, vel: 0.22, pan: -0.25, bright: 5.4 }, // E4
+      { freq: 392.0, vel: 0.22, pan: 0.25, bright: 5.8 }, // G4
+      { freq: 493.88, vel: 0.13, pan: -0.45, bright: 5.8 }, // B4 (maj7 sheen)
+      { freq: 587.33, vel: 0.14, pan: 0.45, bright: 6.0 }, // D5 (9th glitz)
+      { freq: 783.99, vel: 0.24, pan: -0.1, bright: 6.6 }, // G5
+      { freq: 1046.5, vel: 0.22, pan: 0.1, bright: 6.8 }, // C6 celebratory lead trumpet
+    ];
+
+    for (const v of champChord) {
+      this.playBrassVoice(ctx, v.freq, downbeat, 1.32, v.vel * volume, {
+        brightness: v.bright,
+        pan: v.pan,
+        attack: 0.024,
+        reverbSend: 0.42,
+      });
+    }
+
+    // Dazzling ascending stereo shimmer bell & harp cascade
+    const shimmer = [1046.5, 1318.51, 1567.98, 1975.53, 2093.0, 2637.02];
+    shimmer.forEach((freq, idx) => {
+      const onset = downbeat + 0.02 + idx * 0.055;
+      const pan = -0.55 + (idx / (shimmer.length - 1)) * 1.1;
+      this.playBellChime(ctx, freq, onset, 1.15, 0.27 * volume, pan, 0.48);
+      if (idx < 4) {
+        this.playHarpPluck(ctx, freq * 0.5, onset, 0.72, 0.2 * volume, -pan * 0.7);
+      }
+    });
+  }
+
+  /**
+   * Subtle, crisp 70ms studio mechanical board flip-clack:
+   * Warm woody/metallic two-part micro-transient (release flick + seated flap clack).
+   */
+  private synthTileFlip(ctx: AudioContext, volume: number): void {
+    if (!this.sfxGain) return;
+    const t = ctx.currentTime;
+    const v = Math.max(0.001, volume);
+
+    // Part 1: Brief mechanical latch release flick (0..18ms)
+    const preNoise = ctx.createBufferSource();
+    preNoise.buffer = this.getNoiseBuffer(ctx);
+    const preBp = ctx.createBiquadFilter();
+    preBp.type = 'bandpass';
+    preBp.frequency.value = 1850;
+    preBp.Q.value = 2.4;
+
+    const preNoiseEnv = ctx.createGain();
+    preNoiseEnv.gain.setValueAtTime(0.0001, t);
+    preNoiseEnv.gain.linearRampToValueAtTime(0.24 * v, t + 0.0015);
+    preNoiseEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.018);
+
+    preNoise.connect(preBp);
+    preBp.connect(preNoiseEnv);
+    preNoiseEnv.connect(this.sfxGain);
+    this.trackSource(preNoise, () => {
+      this.disconnectNodes([preNoise, preBp, preNoiseEnv]);
+    });
+    preNoise.start(t);
+    preNoise.stop(t + 0.022);
+
+    const preBody = ctx.createOscillator();
+    preBody.type = 'triangle';
+    preBody.frequency.setValueAtTime(520, t);
+    preBody.frequency.exponentialRampToValueAtTime(340, t + 0.016);
+
+    const preBodyEnv = ctx.createGain();
+    preBodyEnv.gain.setValueAtTime(0.0001, t);
+    preBodyEnv.gain.linearRampToValueAtTime(0.18 * v, t + 0.002);
+    preBodyEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.018);
+
+    preBody.connect(preBodyEnv);
+    preBodyEnv.connect(this.sfxGain);
+    this.trackSource(preBody, () => {
+      this.disconnectNodes([preBody, preBodyEnv]);
+    });
+    preBody.start(t);
+    preBody.stop(t + 0.022);
+
+    // Part 2: Seated studio split-flap clack (26..68ms)
+    const clackAt = t + 0.026;
+
+    const bodyOsc = ctx.createOscillator();
+    bodyOsc.type = 'sine';
+    bodyOsc.frequency.setValueAtTime(780, clackAt);
+    bodyOsc.frequency.exponentialRampToValueAtTime(410, clackAt + 0.036);
+
+    const bodyEnv = ctx.createGain();
+    bodyEnv.gain.setValueAtTime(0.0001, clackAt);
+    bodyEnv.gain.linearRampToValueAtTime(0.32 * v, clackAt + 0.002);
+    bodyEnv.gain.exponentialRampToValueAtTime(0.0001, clackAt + 0.04);
+
+    bodyOsc.connect(bodyEnv);
+    bodyEnv.connect(this.sfxGain);
+    this.trackSource(bodyOsc, () => {
+      this.disconnectNodes([bodyOsc, bodyEnv]);
+    });
+    bodyOsc.start(clackAt);
+    bodyOsc.stop(clackAt + 0.044);
+
+    const snapNoise = ctx.createBufferSource();
+    snapNoise.buffer = this.getNoiseBuffer(ctx);
+    const snapBp = ctx.createBiquadFilter();
+    snapBp.type = 'bandpass';
+    snapBp.frequency.value = 3200;
+    snapBp.Q.value = 2.0;
+
+    const snapEnv = ctx.createGain();
+    snapEnv.gain.setValueAtTime(0.0001, clackAt);
+    snapEnv.gain.linearRampToValueAtTime(0.3 * v, clackAt + 0.0015);
+    snapEnv.gain.exponentialRampToValueAtTime(0.0001, clackAt + 0.026);
+
+    snapNoise.connect(snapBp);
+    snapBp.connect(snapEnv);
+    snapEnv.connect(this.sfxGain);
+    this.trackSource(snapNoise, () => {
+      this.disconnectNodes([snapNoise, snapBp, snapEnv]);
+    });
+    snapNoise.start(clackAt);
+    snapNoise.stop(clackAt + 0.032);
   }
 }
 

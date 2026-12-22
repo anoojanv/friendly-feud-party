@@ -1,5 +1,10 @@
 import { useMemo, useState } from 'react';
-import { ROUNDS } from '../data/rounds';
+import {
+  ROUNDS,
+  ROUND_CATEGORIES,
+  ROUND_CATEGORY_MAP,
+  type RoundCategory,
+} from '../data/rounds';
 import type { GameController } from '../types/game';
 
 interface RoundPickerModalProps {
@@ -19,11 +24,29 @@ export function RoundPickerModal({
 }: RoundPickerModalProps) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterTab>('all');
+  const [selectedCategory, setSelectedCategory] = useState<RoundCategory | 'all'>('all');
   const { state, allRounds } = game;
 
   const builtInCount = ROUNDS.length;
   const playedSet = useMemo(() => new Set(state.playedRounds), [state.playedRounds]);
   const unplayedCount = allRounds.filter((r) => !playedSet.has(r.id)).length;
+
+  const categoryCounts = useMemo(() => {
+    const map = new Map<RoundCategory, { total: number; unplayed: number }>();
+    for (const cat of ROUND_CATEGORIES) {
+      map.set(cat.id, { total: 0, unplayed: 0 });
+    }
+    for (const r of allRounds) {
+      if (!r.category) continue;
+      const entry = map.get(r.category);
+      if (!entry) continue;
+      entry.total += 1;
+      if (!playedSet.has(r.id)) {
+        entry.unplayed += 1;
+      }
+    }
+    return map;
+  }, [allRounds, playedSet]);
 
   const filteredRounds = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -38,16 +61,22 @@ export function RoundPickerModal({
         if (filter === 'unplayed' && isPlayed) return false;
         if (filter === 'played' && !isPlayed) return false;
         if (filter === 'custom' && !isCustom) return false;
+        if (selectedCategory !== 'all' && round.category !== selectedCategory) return false;
         if (!q) return true;
+        const catMeta = round.category ? ROUND_CATEGORY_MAP[round.category] : null;
         return (
           String(round.id).includes(q) ||
           round.question.toLowerCase().includes(q) ||
+          (catMeta ? catMeta.label.toLowerCase().includes(q) : false) ||
           round.answers.some((a) => a.text.toLowerCase().includes(q))
         );
       });
-  }, [allRounds, builtInCount, filter, playedSet, query]);
+  }, [allRounds, builtInCount, filter, playedSet, query, selectedCategory]);
 
   if (!open) return null;
+
+  const selectedCatMeta =
+    selectedCategory !== 'all' ? ROUND_CATEGORY_MAP[selectedCategory] : null;
 
   return (
     <div
@@ -64,8 +93,9 @@ export function RoundPickerModal({
               Round Picker &amp; Game Settings
             </h2>
             <p className="modal-subtitle">
-              {allRounds.length} rounds total ({state.playedRounds.length} played, {unplayedCount}{' '}
-              unplayed{state.customRounds.length > 0 ? `, ${state.customRounds.length} custom` : ''})
+              {allRounds.length} rounds across {ROUND_CATEGORIES.length} categories (
+              {state.playedRounds.length} played, {unplayedCount} unplayed
+              {state.customRounds.length > 0 ? `, ${state.customRounds.length} custom` : ''})
             </p>
           </div>
           <button
@@ -104,16 +134,16 @@ export function RoundPickerModal({
               checked={state.questionAutoHide}
               onChange={(e) => game.setQuestionAutoHide(e.target.checked)}
             />
-            <span>Auto-hide question banner (4s)</span>
+            <span>Auto-collapse Full Card (4s)</span>
           </label>
         </div>
 
-        {/* Search, Random Unplayed & Custom Round CTA */}
+        {/* Search, Random in Filter & Custom Round CTA */}
         <div className="picker-toolbar">
           <input
             type="search"
             className="picker-search-input"
-            placeholder="Search by round #, question, or answer..."
+            placeholder="Search by round #, category, question, or answer..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             autoFocus
@@ -123,11 +153,13 @@ export function RoundPickerModal({
             type="button"
             className="modal-btn modal-btn-gold"
             onClick={() => {
-              game.jumpToRandomUnplayed();
+              game.jumpToRandomUnplayed(selectedCategory);
               onClose();
             }}
           >
-            🎲 Random Unplayed
+            {selectedCatMeta
+              ? `🎲 Random in ${selectedCatMeta.emoji} ${selectedCatMeta.label}`
+              : '🎲 Random Unplayed'}
           </button>
           {onOpenCustomRound && (
             <button
@@ -144,9 +176,9 @@ export function RoundPickerModal({
           )}
         </div>
 
-        {/* Filter Pills & Quick Screen Jumps */}
+        {/* Status Filter Pills & Quick Screen Jumps */}
         <div className="picker-filter-bar">
-          <div className="picker-tabs" role="tablist" aria-label="Filter rounds">
+          <div className="picker-tabs" role="tablist" aria-label="Filter rounds by status">
             {(
               [
                 { id: 'all', label: `All (${allRounds.length})` },
@@ -175,6 +207,16 @@ export function RoundPickerModal({
               type="button"
               className="modal-btn modal-btn-ghost modal-btn-sm"
               onClick={() => {
+                game.openFastMoney();
+                onClose();
+              }}
+            >
+              ⚡ Fast Money
+            </button>
+            <button
+              type="button"
+              className="modal-btn modal-btn-ghost modal-btn-sm"
+              onClick={() => {
                 game.goToTitle();
                 onClose();
               }}
@@ -194,10 +236,54 @@ export function RoundPickerModal({
           </div>
         </div>
 
+        {/* 8-Category Filter Chips with Unplayed Counts */}
+        <div className="picker-category-chips" role="tablist" aria-label="Filter by category">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedCategory === 'all'}
+            className={`picker-cat-chip ${selectedCategory === 'all' ? 'is-active' : ''}`}
+            onClick={() => setSelectedCategory('all')}
+          >
+            All Categories <span className="picker-cat-count">{unplayedCount}</span>
+          </button>
+          {ROUND_CATEGORIES.map((cat) => {
+            const counts = categoryCounts.get(cat.id) ?? { total: 0, unplayed: 0 };
+            const active = selectedCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`picker-cat-chip ${active ? 'is-active' : ''}`}
+                style={
+                  active
+                    ? {
+                        borderColor: cat.accentColor,
+                        backgroundColor: `${cat.accentColor}26`,
+                        color: '#ffffff',
+                      }
+                    : undefined
+                }
+                onClick={() => setSelectedCategory(cat.id)}
+                title={`${cat.label}: ${counts.unplayed} unplayed of ${counts.total}`}
+              >
+                <span>{cat.emoji}</span>
+                <span>{cat.label}</span>
+                <span className="picker-cat-count">
+                  {counts.unplayed}/{counts.total}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Scrollable Round List */}
         <div className="picker-rounds-list">
           {filteredRounds.map(({ round, index, isCustom, isPlayed }) => {
             const isCurrent = state.screen === 'round' && state.roundIndex === index;
+            const catMeta = round.category ? ROUND_CATEGORY_MAP[round.category] : null;
             return (
               <div
                 key={round.id}
@@ -217,7 +303,19 @@ export function RoundPickerModal({
                     {isCustom ? `C${round.id - builtInCount}` : `R${round.id}`}
                   </span>
                   <span className="picker-round-question">
-                    {round.question}
+                    <span>{round.question}</span>
+                    {catMeta && (
+                      <span
+                        className="picker-badge picker-badge-cat"
+                        style={{
+                          borderColor: `${catMeta.accentColor}66`,
+                          backgroundColor: `${catMeta.accentColor}1f`,
+                          color: catMeta.accentColor,
+                        }}
+                      >
+                        {catMeta.emoji} {catMeta.label}
+                      </span>
+                    )}
                     {isCurrent && <span className="picker-badge is-live">LIVE</span>}
                     {isPlayed && <span className="picker-badge is-played">PLAYED ✓</span>}
                     {isCustom && <span className="picker-badge is-custom">CUSTOM</span>}

@@ -1,4 +1,5 @@
-import type { GameController } from '../types/game';
+import { ROUND_CATEGORY_MAP } from '../data/rounds';
+import type { GameController, QuestionDisplayMode } from '../types/game';
 
 interface HostCheatDrawerProps {
   open: boolean;
@@ -10,13 +11,28 @@ export function HostCheatDrawer({ open, game, onClose }: HostCheatDrawerProps) {
   if (!open) return null;
   const { state, currentRound } = game;
   const isAwarded = state.roundAwardedTo !== null;
+  const categoryMeta = currentRound.category ? ROUND_CATEGORY_MAP[currentRound.category] : null;
+  const remainingAnswers = currentRound.answers.filter(
+    (_, idx) => !state.revealedIndices.includes(idx)
+  );
+  const remainingPoints = remainingAnswers.reduce(
+    (sum, ans) => sum + ans.points * state.multiplier,
+    0
+  );
 
   return (
     <aside className="host-cheat-drawer" aria-label="Host Answer Key Drawer">
       <div className="drawer-header">
         <div>
           <span className="drawer-warning-pill">HOST KEY • VISIBLE ON THIS SCREEN</span>
-          <h2 className="drawer-title">Round {currentRound.id} Answer Key</h2>
+          <h2 className="drawer-title">
+            Round {currentRound.id} Answer Key
+            {categoryMeta && (
+              <span className="drawer-cat-pill">
+                {categoryMeta.emoji} {categoryMeta.label}
+              </span>
+            )}
+          </h2>
         </div>
         <button
           type="button"
@@ -29,6 +45,32 @@ export function HostCheatDrawer({ open, game, onClose }: HostCheatDrawerProps) {
       </div>
 
       <p className="drawer-question">{currentRound.question}</p>
+
+      <div className="drawer-meta-bar">
+        <span>
+          Remaining: <strong>{remainingPoints} pts</strong> ({remainingAnswers.length} left)
+        </span>
+        <div className="hc-segmented hc-segmented-xs" role="radiogroup" aria-label="TV Question Mode">
+          {(
+            [
+              { val: 'off', label: 'Off' },
+              { val: 'strip', label: '📌 Strip' },
+              { val: 'full', label: '📺 Full' },
+            ] as { val: QuestionDisplayMode; label: string }[]
+          ).map((opt) => (
+            <button
+              key={opt.val}
+              type="button"
+              role="radio"
+              aria-checked={state.questionDisplayMode === opt.val}
+              className={state.questionDisplayMode === opt.val ? 'is-selected' : ''}
+              onClick={() => game.setQuestionDisplayMode(opt.val)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="drawer-answers-list">
         {currentRound.answers.map((ans, idx) => {

@@ -8,7 +8,7 @@ const SHORTCUT_GROUPS = [
     title: 'Board & Answers',
     items: [
       { keys: '1 – 8', desc: 'Reveal answer tile 1–8 (#1 gets Top Answer chime!)' },
-      { keys: 'Q', desc: 'Toggle Question Banner on TV board' },
+      { keys: 'Q', desc: 'Cycle TV Question: Off → Top Strip → Full Card' },
       { keys: 'R', desc: 'Reveal all remaining answers (unscored)' },
       { keys: 'H', desc: 'Toggle Host Answer Key Drawer (solo mode)' },
     ],
@@ -18,11 +18,20 @@ const SHORTCUT_GROUPS = [
     items: [
       { keys: 'X', desc: 'Add Strike 1→2→3 (+ Steal Chance sting at 3!)' },
       { keys: 'S', desc: 'Steal Missed — single giant X + buzzer' },
-      { keys: 'Backspace', desc: 'Clear all strikes' },
+      { keys: 'K / ⌫', desc: 'Clear all strikes' },
+      { keys: 'T', desc: 'Start / Stop 10s Steal Clock (or Fast Money Clock)' },
       { keys: 'A / ←', desc: 'Award Round Pot to Team 1' },
       { keys: 'L / →', desc: 'Award Round Pot to Team 2' },
       { keys: 'N / P', desc: 'Next Round / Previous Round' },
       { keys: 'Z', desc: 'Undo last action (up to 30 steps)' },
+    ],
+  },
+  {
+    title: 'Fast Money Bonus',
+    items: [
+      { keys: 'Space', desc: 'Reveal Next Step (Answer → Points → 200pt Win!)' },
+      { keys: 'D', desc: 'Trigger Duplicate "UH-OH!" double-buzzer + TV flash' },
+      { keys: 'T', desc: 'Start / Stop 20s (P1) or 25s (P2) Fast Money Clock' },
     ],
   },
   {
@@ -31,7 +40,7 @@ const SHORTCUT_GROUPS = [
       { keys: 'I', desc: 'Toggle TV Intermission Break screen + theme' },
       { keys: 'C', desc: 'Play Studio Audience Applause' },
       { keys: 'B', desc: 'Play Theme Bumper clip' },
-      { keys: 'M', desc: 'Smoothly fade out / stop music (Mute on TV)' },
+      { keys: 'M', desc: 'Smoothly fade out & stop music (Mute on TV)' },
       { keys: 'F', desc: 'Toggle Fullscreen' },
       { keys: '? / Esc', desc: 'Toggle Shortcuts / Close modal or Question' },
     ],

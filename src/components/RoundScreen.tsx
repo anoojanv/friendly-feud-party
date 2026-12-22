@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnswerTile } from './AnswerTile';
 import { StrikeOverlay } from './StrikeOverlay';
+import { ROUND_CATEGORY_MAP } from '../data/rounds';
 import { useAnimatedNumber } from '../hooks/useAnimatedNumber';
 import type { GameController, ViewMode } from '../types/game';
 import { IMAGES, resolveAssetUrl } from '../utils/assets';
@@ -15,6 +16,13 @@ type FrameAura = 'idle' | 'gold-flash' | 'top-answer' | 'strike-flash';
 
 const TOP_BULBS = Array.from({ length: 26 }, (_, i) => i);
 const SIDE_BULBS = Array.from({ length: 10 }, (_, i) => i);
+
+function getStripQuestionSizeClass(text: string): string {
+  const len = text.trim().length;
+  if (len <= 48) return 'strip-q-short';
+  if (len <= 72) return 'strip-q-medium';
+  return 'strip-q-long';
+}
 
 export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
   const { state, isPureTvDisplay, currentRound: round, allRounds } = game;
@@ -35,6 +43,21 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
 
   const isAwarded = state.roundAwardedTo !== null;
   const allRevealed = state.revealedIndices.length >= round.answers.length;
+  const canAwardPot = state.roundPot > 0;
+
+  // 3-way TV question presentation ('off' | 'strip' | 'full')
+  const qMode = state.questionDisplayMode ?? (state.questionVisible ? 'full' : 'off');
+  const isQuestionStrip = qMode === 'strip';
+  const isQuestionFull = qMode === 'full';
+
+  // Category pill metadata
+  const categoryMeta = round.category ? ROUND_CATEGORY_MAP[round.category] : null;
+
+  // Steal Zone Spotlight: when controlling team hits 3 strikes before round is awarded,
+  // illuminate the opposing team's scoreboard with a pulsing crimson-gold STEAL CHANCE badge!
+  const isStealZone = state.strikes >= 3 && !isAwarded;
+  const stealingTeam: 1 | 2 | null =
+    isStealZone && state.activeTeam !== null ? (state.activeTeam === 1 ? 2 : 1) : null;
 
   // Reactive Marquee Frame Aura & Stage Impact Micro-Shake
   const [frameAura, setFrameAura] = useState<FrameAura>('idle');
@@ -64,7 +87,7 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
       if (auraTimerRef.current !== null) window.clearTimeout(auraTimerRef.current);
       auraTimerRef.current = window.setTimeout(
         () => setFrameAura('idle'),
-        hitTopAnswer ? 980 : 720
+        hitTopAnswer ? 980 : 720,
       );
     }
   }, [state.revealedIndices, state.scoredIndices, state.roundVisitKey]);
@@ -107,6 +130,54 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
       ? state.team1Name || 'TEAM 1'
       : state.team2Name || 'TEAM 2';
 
+  const questionBtnLabel =
+    qMode === 'off' ? 'PIN QUESTION' : qMode === 'strip' ? 'FULL QUESTION' : 'HIDE QUESTION';
+
+  const questionBtnTitle =
+    qMode === 'off'
+      ? 'Pin Question Strip above board (Q)'
+      : qMode === 'strip'
+        ? 'Expand Full-Board Question Card (Q)'
+        : 'Hide Question overlay (Q)';
+
+  const renderStrikeSlot = (slot: number, compact: boolean) => {
+    const active = state.strikes >= slot;
+    const isInteractive = !isPureTvDisplay && active;
+    const slotClass = compact
+      ? `strip-strike-slot ${active ? 'has-strike' : ''} ${isInteractive ? 'is-active' : ''}`
+      : `persistent-strike-slot ${isInteractive ? 'is-active' : ''}`;
+
+    const content = active ? (
+      <img
+        src={strikeXUrl}
+        alt={`Strike ${slot}`}
+        className={compact ? 'strip-strike-img' : 'persistent-strike-img'}
+        draggable={false}
+      />
+    ) : null;
+
+    if (isInteractive) {
+      return (
+        <button
+          key={slot}
+          type="button"
+          className={slotClass}
+          onClick={() => game.clearStrikes()}
+          title="Click or press K / Backspace to clear strikes"
+          aria-label={`Clear strikes (${state.strikes} of 3 active)`}
+        >
+          {content}
+        </button>
+      );
+    }
+
+    return (
+      <div key={slot} className={slotClass} aria-hidden={!active}>
+        {content}
+      </div>
+    );
+  };
+
   return (
     <section
       className={[
@@ -114,6 +185,7 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
         'stage-transition-in',
         'round-screen',
         isPureTvDisplay ? 'mode-tv-pure' : 'mode-all-in-one',
+        isQuestionStrip ? 'has-question-strip' : '',
         isStrikeShaking ? 'is-strike-shaking' : '',
       ]
         .filter(Boolean)
@@ -135,16 +207,24 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
           className={[
             'team-scoreboard',
             'team-scoreboard-left',
-            state.activeTeam === 1 && !isAwarded ? 'is-active-turn' : '',
+            state.activeTeam === 1 && !isAwarded && !isStealZone ? 'is-active-turn' : '',
+            state.activeTeam === 1 && isStealZone ? 'is-struck-out' : '',
+            stealingTeam === 1 ? 'is-steal-chance' : '',
             state.roundAwardedTo === 1 ? 'is-awarded-winner' : '',
           ]
             .filter(Boolean)
             .join(' ')}
         >
           <div className="scoreboard-glass-sheen" aria-hidden="true" />
-          {state.activeTeam === 1 && !isAwarded && (
+          {stealingTeam === 1 ? (
+            <span className="team-steal-pill" role="status">
+              STEAL CHANCE
+            </span>
+          ) : state.activeTeam === 1 && isStealZone ? (
+            <span className="team-struck-pill">3 STRIKES</span>
+          ) : state.activeTeam === 1 && !isAwarded ? (
             <span className="team-playing-pill">PLAYING</span>
-          )}
+          ) : null}
           <div className="team-scoreboard-label">{state.team1Name || 'TEAM 1'}</div>
           <div className="team-scoreboard-score" aria-live="polite">
             {animatedTeam1}
@@ -162,9 +242,14 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
           <button
             id="award-team1-btn"
             type="button"
-            className="award-arrow-btn award-arrow-left"
-            onClick={() => game.awardRound(1)}
-            title={`Award ${state.roundPot} pts to ${state.team1Name || 'TEAM 1'} (A or ←)`}
+            className={`award-arrow-btn award-arrow-left ${!canAwardPot ? 'is-disabled' : ''}`}
+            onClick={() => canAwardPot && game.awardRound(1)}
+            disabled={!canAwardPot}
+            title={
+              canAwardPot
+                ? `Award ${state.roundPot} pts to ${state.team1Name || 'TEAM 1'} (A or ←)`
+                : 'Reveal at least one answer before awarding'
+            }
             aria-label={`Award round pot to ${state.team1Name || 'Team 1'}`}
           >
             <svg viewBox="0 0 120 62" className="award-arrow-svg" aria-hidden="true">
@@ -224,9 +309,14 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
           <button
             id="award-team2-btn"
             type="button"
-            className="award-arrow-btn award-arrow-right"
-            onClick={() => game.awardRound(2)}
-            title={`Award ${state.roundPot} pts to ${state.team2Name || 'TEAM 2'} (L or →)`}
+            className={`award-arrow-btn award-arrow-right ${!canAwardPot ? 'is-disabled' : ''}`}
+            onClick={() => canAwardPot && game.awardRound(2)}
+            disabled={!canAwardPot}
+            title={
+              canAwardPot
+                ? `Award ${state.roundPot} pts to ${state.team2Name || 'TEAM 2'} (L or →)`
+                : 'Reveal at least one answer before awarding'
+            }
             aria-label={`Award round pot to ${state.team2Name || 'Team 2'}`}
           >
             <svg viewBox="0 0 120 62" className="award-arrow-svg" aria-hidden="true">
@@ -253,16 +343,24 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
           className={[
             'team-scoreboard',
             'team-scoreboard-right',
-            state.activeTeam === 2 && !isAwarded ? 'is-active-turn' : '',
+            state.activeTeam === 2 && !isAwarded && !isStealZone ? 'is-active-turn' : '',
+            state.activeTeam === 2 && isStealZone ? 'is-struck-out' : '',
+            stealingTeam === 2 ? 'is-steal-chance' : '',
             state.roundAwardedTo === 2 ? 'is-awarded-winner' : '',
           ]
             .filter(Boolean)
             .join(' ')}
         >
           <div className="scoreboard-glass-sheen" aria-hidden="true" />
-          {state.activeTeam === 2 && !isAwarded && (
+          {stealingTeam === 2 ? (
+            <span className="team-steal-pill" role="status">
+              STEAL CHANCE
+            </span>
+          ) : state.activeTeam === 2 && isStealZone ? (
+            <span className="team-struck-pill">3 STRIKES</span>
+          ) : state.activeTeam === 2 && !isAwarded ? (
             <span className="team-playing-pill">PLAYING</span>
-          )}
+          ) : null}
           <div className="team-scoreboard-label">{state.team2Name || 'TEAM 2'}</div>
           <div className="team-scoreboard-score" aria-live="polite">
             {animatedTeam2}
@@ -270,38 +368,52 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
         </div>
       </header>
 
-      {/* 3 PERSISTENT STRIKE X INDICATORS DIRECTLY UNDER ROUND POT */}
-      {!state.stealTimer.active && (
+      {/* NON-BLOCKING PINNED TV TOP QUESTION STRIP (with Category Pill + Docked 3-Strike Slots) */}
+      {isQuestionStrip && (
+        <div
+          className="tv-question-strip"
+          role="region"
+          aria-label="Current Survey Question"
+        >
+          <div className="scoreboard-glass-sheen" aria-hidden="true" />
+          {categoryMeta ? (
+            <span
+              className="tv-category-pill"
+              style={{ ['--cat-accent' as string]: categoryMeta.accentColor }}
+            >
+              <span className="tv-category-emoji" aria-hidden="true">
+                {categoryMeta.emoji}
+              </span>
+              <span>{categoryMeta.label}</span>
+            </span>
+          ) : (
+            <span className="tv-category-pill tv-category-pill-default">
+              <span>SURVEY</span>
+            </span>
+          )}
+
+          <p
+            className={`tv-question-strip-text ${getStripQuestionSizeClass(round.question)}`}
+          >
+            {round.question}
+          </p>
+
+          <div
+            className="strip-strikes-dock"
+            aria-label={`${state.strikes} of 3 strikes`}
+          >
+            {[1, 2, 3].map((slot) => renderStrikeSlot(slot, true))}
+          </div>
+        </div>
+      )}
+
+      {/* 3 PERSISTENT STRIKE X INDICATORS DIRECTLY UNDER ROUND POT (when Strip is not active) */}
+      {!isQuestionStrip && !state.stealTimer.active && (
         <div
           className="persistent-strikes-row"
           aria-label={`${state.strikes} of 3 strikes`}
         >
-          {[1, 2, 3].map((slot) => {
-            const active = state.strikes >= slot;
-            return (
-              <div
-                key={slot}
-                className={`persistent-strike-slot ${
-                  active && !isPureTvDisplay ? 'is-active' : ''
-                }`}
-                onClick={() => !isPureTvDisplay && active && game.clearStrikes()}
-                title={
-                  !isPureTvDisplay && active
-                    ? 'Click or press Backspace to clear strikes'
-                    : undefined
-                }
-              >
-                {active && (
-                  <img
-                    src={strikeXUrl}
-                    alt={`Strike ${slot}`}
-                    className="persistent-strike-img"
-                    draggable={false}
-                  />
-                )}
-              </div>
-            );
-          })}
+          {[1, 2, 3].map((slot) => renderStrikeSlot(slot, false))}
         </div>
       )}
 
@@ -362,7 +474,7 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
                   const isScored = state.scoredIndices.includes(tileIndex);
                   return (
                     <AnswerTile
-                      key={answer.rank}
+                      key={`${state.roundVisitKey}-${answer.rank}`}
                       answer={answer}
                       tileIndex={tileIndex}
                       isRevealed={isRevealed}
@@ -385,7 +497,7 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
                   const isScored = state.scoredIndices.includes(tileIndex);
                   return (
                     <AnswerTile
-                      key={answer.rank}
+                      key={`${state.roundVisitKey}-${answer.rank}`}
                       answer={answer}
                       tileIndex={tileIndex}
                       isRevealed={isRevealed}
@@ -401,24 +513,35 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
               </div>
             </div>
 
-            {/* QUESTION BARN-DOOR BANNER OVERLAY */}
+            {/* FULL-BOARD BARN-DOOR QUESTION CARD OVERLAY */}
             <div
-              className={`question-banner-overlay ${state.questionVisible ? 'is-open' : ''}`}
-              aria-hidden={!state.questionVisible}
+              className={`question-banner-overlay ${isQuestionFull ? 'is-open' : ''}`}
+              aria-hidden={!isQuestionFull}
               onClick={() =>
-                !isPureTvDisplay && state.questionVisible && game.toggleQuestion(false)
+                !isPureTvDisplay && isQuestionFull && game.setQuestionDisplayMode('off')
               }
             >
               <div className="question-banner-panel">
-                <div className="question-banner-kicker">
-                  SURVEY SAYS — ROUND {round.id}
+                <div className="question-banner-kicker-row">
+                  {categoryMeta && (
+                    <span
+                      className="question-banner-cat-pill"
+                      style={{ ['--cat-accent' as string]: categoryMeta.accentColor }}
+                    >
+                      <span aria-hidden="true">{categoryMeta.emoji}</span>
+                      <span>{categoryMeta.label}</span>
+                    </span>
+                  )}
+                  <span className="question-banner-kicker">
+                    SURVEY SAYS — ROUND {round.id}
+                  </span>
                 </div>
                 <p className="question-banner-text">{round.question}</p>
                 {!isPureTvDisplay && (
                   <span className="question-banner-hint">
                     {state.questionAutoHide
                       ? 'Auto-hiding in 4s • Click or press Q to hide now'
-                      : 'Click anywhere on banner or press Q to hide'}
+                      : 'Click anywhere on card or press Q to hide • Flipping a tile switches to Top Strip'}
                   </span>
                 )}
               </div>
@@ -532,11 +655,11 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
           <button
             id="ctrl-reveal-question-btn"
             type="button"
-            className={`host-bar-btn host-btn-red ${state.questionVisible ? 'is-toggled' : ''}`}
-            onClick={() => game.toggleQuestion()}
-            title="Toggle survey question banner over board (Q)"
+            className={`host-bar-btn host-btn-red ${qMode !== 'off' ? 'is-toggled' : ''}`}
+            onClick={() => game.cycleQuestionDisplay()}
+            title={questionBtnTitle}
           >
-            {state.questionVisible ? 'HIDE QUESTION' : 'REVEAL QUESTION'}
+            {questionBtnLabel}
           </button>
         </footer>
       )}

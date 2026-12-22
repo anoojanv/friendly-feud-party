@@ -1,8 +1,9 @@
-import type { RoundData } from '../data/rounds';
+import type { RoundCategory, RoundData } from '../data/rounds';
 import type { SoundId } from '../data/sounds';
 
 export type ViewMode = 'all' | 'tv' | 'host';
-export type ScreenMode = 'title' | 'round' | 'finale';
+export type ScreenMode = 'title' | 'round' | 'finale' | 'fast-money';
+export type QuestionDisplayMode = 'off' | 'strip' | 'full';
 export type AudioTarget = 'tv' | 'host';
 export type ActiveTeam = 1 | 2 | null;
 export type Multiplier = 1 | 2 | 3;
@@ -37,9 +38,39 @@ export interface StealTimerState {
   duration: number;
 }
 
+export interface FastMoneyEntry {
+  answer: string;
+  points: number | null;
+  answerRevealed: boolean;
+  pointsRevealed: boolean;
+}
+
+export interface FastMoneyState {
+  /** 0-based index into FAST_MONEY_SETS (0..4) */
+  setIndex: number;
+  /** Currently active contestant (1 = 20s, 2 = 25s) */
+  activePlayer: 1 | 2;
+  /** Masks Player 1 answers & points on TV while Player 2 plays */
+  hidePlayer1OnTv: boolean;
+  player1Name: string;
+  player2Name: string;
+  /** 5 entries for Player 1 */
+  player1: FastMoneyEntry[];
+  /** 5 entries for Player 2 */
+  player2: FastMoneyEntry[];
+  timerActive: boolean;
+  timerSecondsLeft: number;
+  /** 20 for Player 1, 25 for Player 2 */
+  timerDuration: number;
+  /** Increments to trigger the TV "UH-OH!" duplicate red flash overlay */
+  duplicateFlashId: number;
+  /** True once cumulative revealed points reach >= 200 */
+  winCelebrated: boolean;
+}
+
 export interface GameState {
   screen: ScreenMode;
-  /** 0-based index across built-in 40 + custom rounds */
+  /** 0-based index across built-in 60 + custom rounds */
   roundIndex: number;
   /** Host-authored custom party rounds persisted in localStorage */
   customRounds: RoundData[];
@@ -63,9 +94,11 @@ export interface GameState {
   strikeOverlay: StrikeOverlayState | null;
   /** Transient non-blocking TV broadcast banner ribbon */
   banner: BroadcastBannerEvent | null;
-  /** Whether the Question Banner is displayed over the board */
+  /** 3-way TV question presentation: hidden, pinned non-blocking top strip, or full barn-door card */
+  questionDisplayMode: QuestionDisplayMode;
+  /** Derived convenience flag (always synced with questionDisplayMode !== 'off') */
   questionVisible: boolean;
-  /** Optional 4-second auto-hide for Question Banner (default false = pinned) */
+  /** Optional 4-second auto-hide for full Question Card (default false = pinned) */
   questionAutoHide: boolean;
   /** Team awarded this round's pot (null while round is still live) */
   roundAwardedTo: 1 | 2 | null;
@@ -75,6 +108,8 @@ export interface GameState {
   intermission: boolean;
   /** Live countdown clock for steal huddle / turn timer */
   stealTimer: StealTimerState;
+  /** Dedicated Fast Money bonus round state */
+  fastMoney: FastMoneyState;
   /** Which window emits sound in dual-screen mode so audio never echoes */
   audioTarget: AudioTarget;
   /** Music bus volume 0..1 (default 0.7) */
@@ -100,6 +135,9 @@ export interface GameController {
   hostConnected: boolean;
   /** Live telemetry reported by the TV tab over BroadcastChannel */
   tvAudioUnlocked: boolean;
+  /** Live TV music playback telemetry reported via PEER_HEARTBEAT */
+  tvMusicPlaying: boolean;
+  tvCurrentMusicId: SoundId | null;
   /** Whether this window's Web Audio context is unlocked */
   localAudioUnlocked: boolean;
   /** True in ?view=tv OR automatically on / as soon as a Host Console connects */
@@ -123,6 +161,8 @@ export interface GameController {
   clearStrikes: () => void;
   awardRound: (team: 1 | 2) => void;
   setActiveTeam: (team: ActiveTeam) => void;
+  setQuestionDisplayMode: (mode: QuestionDisplayMode) => void;
+  cycleQuestionDisplay: () => void;
   toggleQuestion: (force?: boolean) => void;
   setQuestionVisible: (visible: boolean) => void;
   setQuestionAutoHide: (enabled: boolean) => void;
@@ -130,7 +170,8 @@ export interface GameController {
   prevRound: () => void;
   skipRound: () => void;
   jumpToRound: (index: number) => void;
-  jumpToRandomUnplayed: () => void;
+  jumpToRandomUnplayed: (category?: RoundCategory | 'all') => void;
+  jumpToNextUnplayed: () => void;
   restartRound: () => void;
   resetScoresOnly: () => void;
   resetToHome: () => void;
@@ -144,9 +185,28 @@ export interface GameController {
   startStealTimer: (seconds: number) => void;
   stopStealTimer: () => void;
   triggerFaceOffBuzz: (team: 1 | 2) => void;
-  addCustomRound: (round: CustomRoundInput) => void;
+  addCustomRound: (round: CustomRoundInput, jumpNow?: boolean) => void;
   deleteCustomRound: (id: number) => void;
   undo: () => void;
+
+  // Fast Money Actions
+  openFastMoney: (setIndex?: number) => void;
+  selectFastMoneySet: (setIndex: number) => void;
+  resetFastMoney: () => void;
+  setFastMoneyPlayer: (player: 1 | 2) => void;
+  setFastMoneyPlayerNames: (player1Name: string, player2Name: string) => void;
+  setFastMoneyHideP1: (hide: boolean) => void;
+  setFastMoneyEntry: (
+    player: 1 | 2,
+    qIdx: number,
+    answer: string,
+    points: number | null,
+  ) => void;
+  revealNextFastMoneyStep: () => void;
+  revealFastMoneyCell: (player: 1 | 2, qIdx: number, field: 'answer' | 'points') => void;
+  triggerFastMoneyDuplicate: () => void;
+  startFastMoneyTimer: (seconds?: number) => void;
+  stopFastMoneyTimer: () => void;
 
   // Audio Actions
   playSound: (id: SoundId) => void;
@@ -179,11 +239,15 @@ export type SyncMessage =
       senderId: string;
       viewMode: ViewMode;
       audioUnlocked: boolean;
+      musicPlaying?: boolean;
+      currentMusicId?: SoundId | null;
     }
   | {
       type: 'PEER_HEARTBEAT';
       senderId: string;
       viewMode: ViewMode;
       audioUnlocked: boolean;
+      musicPlaying?: boolean;
+      currentMusicId?: SoundId | null;
       timestamp: number;
     };

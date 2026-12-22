@@ -15,7 +15,7 @@ interface AnswerTileProps {
 }
 
 /**
- * Computes a responsive cqw font-size class so every answer across all 40 built-in
+ * Computes a responsive cqw font-size class so every answer across all 60 built-in
  * rounds and custom party rounds fits cleanly without awkward clipping.
  * Answers 22+ chars gracefully balance onto 2 crisp broadcast lines with zero ellipsis.
  */
@@ -72,7 +72,6 @@ export function AnswerTile({
 
   return (
     <div
-      key={`${visitKey}-${answer.rank}`}
       className={[
         'answer-tile-slot',
         'tile-enter',

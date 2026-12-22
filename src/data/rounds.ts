@@ -1,3 +1,40 @@
+export type RoundCategory =
+  | 'everyday-life'
+  | 'food-drink'
+  | 'home-family'
+  | 'pop-culture'
+  | 'travel-outdoors'
+  | 'work-tech'
+  | 'party-celebrations'
+  | 'wildcard-funny';
+
+export interface RoundCategoryMeta {
+  id: RoundCategory;
+  label: string;
+  emoji: string;
+  accentColor: string;
+}
+
+export const ROUND_CATEGORIES: RoundCategoryMeta[] = [
+  { id: 'everyday-life', label: 'Everyday Life', emoji: '☀️', accentColor: '#38bdf8' },
+  { id: 'food-drink', label: 'Food & Drink', emoji: '🍕', accentColor: '#fb923c' },
+  { id: 'home-family', label: 'Home & Family', emoji: '🏠', accentColor: '#34d399' },
+  { id: 'pop-culture', label: 'Pop Culture & Fun', emoji: '🎬', accentColor: '#c084fc' },
+  { id: 'travel-outdoors', label: 'Travel & Outdoors', emoji: '✈️', accentColor: '#2dd4bf' },
+  { id: 'work-tech', label: 'Work & Tech', emoji: '💼', accentColor: '#60a5fa' },
+  { id: 'party-celebrations', label: 'Party & Celebrations', emoji: '🎉', accentColor: '#f472b6' },
+  { id: 'wildcard-funny', label: 'Wildcard & Funny', emoji: '😂', accentColor: '#facc15' },
+];
+
+export const ROUND_CATEGORY_MAP: Record<RoundCategory, RoundCategoryMeta> =
+  ROUND_CATEGORIES.reduce(
+    (acc, meta) => {
+      acc[meta.id] = meta;
+      return acc;
+    },
+    {} as Record<RoundCategory, RoundCategoryMeta>,
+  );
+
 export interface AnswerItem {
   rank: number; // 1..8
   text: string;
@@ -5,8 +42,9 @@ export interface AnswerItem {
 }
 
 export interface RoundData {
-  id: number; // 1..40
-  slideNumber: number;
+  id: number; // 1..60
+  slideNumber: number; // >0 for original PPTM slides, 0 for custom/generated rounds
+  category?: RoundCategory;
   question: string;
   answers: AnswerItem[];
   totalPoints: number;
@@ -16,6 +54,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 1,
     slideNumber: 4,
+    category: 'party-celebrations',
     question: "Name something you would find in a haunted house.",
     totalPoints: 100,
     answers: [
@@ -32,6 +71,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 2,
     slideNumber: 5,
+    category: 'everyday-life',
     question: "What is something you do when you wake up in the morning?",
     totalPoints: 100,
     answers: [
@@ -48,6 +88,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 3,
     slideNumber: 6,
+    category: 'wildcard-funny',
     question: "Name something in a bakery a baker might call his wife.",
     totalPoints: 100,
     answers: [
@@ -64,6 +105,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 4,
     slideNumber: 7,
+    category: 'travel-outdoors',
     question: "Name something you keep in your car 'just in case'.",
     totalPoints: 100,
     answers: [
@@ -80,6 +122,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 5,
     slideNumber: 8,
+    category: 'party-celebrations',
     question: "Name a place with long bathroom lines.",
     totalPoints: 100,
     answers: [
@@ -96,6 +139,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 6,
     slideNumber: 9,
+    category: 'food-drink',
     question: "Name a fruit that is red.",
     totalPoints: 100,
     answers: [
@@ -112,6 +156,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 7,
     slideNumber: 10,
+    category: 'work-tech',
     question: "Name something in an office that makes lots of noise.",
     totalPoints: 100,
     answers: [
@@ -128,6 +173,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 8,
     slideNumber: 11,
+    category: 'wildcard-funny',
     question: "Name a word that rhymes with 'Election'.",
     totalPoints: 100,
     answers: [
@@ -144,6 +190,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 9,
     slideNumber: 12,
+    category: 'everyday-life',
     question: "Name something you might find in a school.",
     totalPoints: 100,
     answers: [
@@ -160,6 +207,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 10,
     slideNumber: 13,
+    category: 'everyday-life',
     question: "Name a bad habit people try to quit.",
     totalPoints: 100,
     answers: [
@@ -176,6 +224,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 11,
     slideNumber: 14,
+    category: 'everyday-life',
     question: "Name things that come in pairs.",
     totalPoints: 100,
     answers: [
@@ -192,6 +241,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 12,
     slideNumber: 15,
+    category: 'home-family',
     question: "Name something you do when you are home alone.",
     totalPoints: 100,
     answers: [
@@ -208,6 +258,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 13,
     slideNumber: 16,
+    category: 'travel-outdoors',
     question: "Name an animal you might see at the zoo.",
     totalPoints: 100,
     answers: [
@@ -224,6 +275,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 14,
     slideNumber: 17,
+    category: 'travel-outdoors',
     question: "Name something some people are scared to ride.",
     totalPoints: 100,
     answers: [
@@ -240,6 +292,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 15,
     slideNumber: 18,
+    category: 'work-tech',
     question: "Name a reason you might not respond to a text.",
     totalPoints: 100,
     answers: [
@@ -256,6 +309,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 16,
     slideNumber: 19,
+    category: 'party-celebrations',
     question: "Name something you do to an item before giving it as a gift.",
     totalPoints: 100,
     answers: [
@@ -272,6 +326,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 17,
     slideNumber: 20,
+    category: 'home-family',
     question: "Name something you find in the kitchen.",
     totalPoints: 100,
     answers: [
@@ -288,6 +343,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 18,
     slideNumber: 21,
+    category: 'work-tech',
     question: "Name a profession that deserves a raise.",
     totalPoints: 100,
     answers: [
@@ -304,6 +360,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 19,
     slideNumber: 22,
+    category: 'travel-outdoors',
     question: "Name something you keep in your car's glovebox.",
     totalPoints: 96,
     answers: [
@@ -320,6 +377,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 20,
     slideNumber: 23,
+    category: 'food-drink',
     question: "Name a fruit you eat without peeling.",
     totalPoints: 100,
     answers: [
@@ -336,6 +394,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 21,
     slideNumber: 24,
+    category: 'everyday-life',
     question: "Name something people frequently lose.",
     totalPoints: 100,
     answers: [
@@ -352,6 +411,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 22,
     slideNumber: 25,
+    category: 'work-tech',
     question: "Name a job that requires a uniform.",
     totalPoints: 100,
     answers: [
@@ -368,6 +428,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 23,
     slideNumber: 26,
+    category: 'travel-outdoors',
     question: "Name something you bring camping.",
     totalPoints: 97,
     answers: [
@@ -384,6 +445,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 24,
     slideNumber: 27,
+    category: 'travel-outdoors',
     question: "Name a reason to honk your horn.",
     totalPoints: 100,
     answers: [
@@ -400,6 +462,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 25,
     slideNumber: 28,
+    category: 'home-family',
     question: "Name something in a medicine cabinet.",
     totalPoints: 97,
     answers: [
@@ -416,6 +479,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 26,
     slideNumber: 29,
+    category: 'food-drink',
     question: "Name a popular pizza topping.",
     totalPoints: 100,
     answers: [
@@ -432,6 +496,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 27,
     slideNumber: 30,
+    category: 'pop-culture',
     question: "Name something associated with Superman.",
     totalPoints: 100,
     answers: [
@@ -448,6 +513,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 28,
     slideNumber: 31,
+    category: 'everyday-life',
     question: "Name something people tend to do when they are nervous.",
     totalPoints: 100,
     answers: [
@@ -464,6 +530,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 29,
     slideNumber: 32,
+    category: 'everyday-life',
     question: "Name a place where you aren't supposed to use your phone.",
     totalPoints: 101,
     answers: [
@@ -480,6 +547,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 30,
     slideNumber: 33,
+    category: 'home-family',
     question: "Name something you buy by the roll.",
     totalPoints: 100,
     answers: [
@@ -496,6 +564,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 31,
     slideNumber: 34,
+    category: 'wildcard-funny',
     question: "Name something a snowman might have nightmares about.",
     totalPoints: 100,
     answers: [
@@ -512,6 +581,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 32,
     slideNumber: 35,
+    category: 'everyday-life',
     question: "Name a place where you are told to use your 'inside voice'.",
     totalPoints: 100,
     answers: [
@@ -528,6 +598,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 33,
     slideNumber: 36,
+    category: 'wildcard-funny',
     question: "If your dog ran away, name something you'd be surprised he took with him.",
     totalPoints: 98,
     answers: [
@@ -544,6 +615,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 34,
     slideNumber: 37,
+    category: 'wildcard-funny',
     question: "Fill in the blank: Hold the ______.",
     totalPoints: 100,
     answers: [
@@ -560,6 +632,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 35,
     slideNumber: 38,
+    category: 'pop-culture',
     question: "Name a sport played without a ball.",
     totalPoints: 100,
     answers: [
@@ -576,6 +649,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 36,
     slideNumber: 39,
+    category: 'food-drink',
     question: "Name a fruit you might find in a smoothie.",
     totalPoints: 100,
     answers: [
@@ -592,6 +666,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 37,
     slideNumber: 40,
+    category: 'travel-outdoors',
     question: "Name something you'd hate to forget when going on vacation.",
     totalPoints: 100,
     answers: [
@@ -608,6 +683,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 38,
     slideNumber: 41,
+    category: 'home-family',
     question: "Name a place where people often lose their keys.",
     totalPoints: 100,
     answers: [
@@ -624,6 +700,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 39,
     slideNumber: 42,
+    category: 'party-celebrations',
     question: "Name a reason people might dance.",
     totalPoints: 100,
     answers: [
@@ -640,6 +717,7 @@ export const ROUNDS: RoundData[] = [
   {
     id: 40,
     slideNumber: 43,
+    category: 'pop-culture',
     question: "Name something many kids seem hooked on these days.",
     totalPoints: 100,
     answers: [
@@ -651,6 +729,347 @@ export const ROUNDS: RoundData[] = [
       { rank: 6, text: "MUSIC", points: 3 },
       { rank: 7, text: "TOYS / LEGO", points: 2 },
       { rank: 8, text: "SLEEPING", points: 2 },
+    ],
+  },
+  // --- Brand-New Party Expansion Rounds (41..60) ---
+  {
+    id: 41,
+    slideNumber: 0,
+    category: 'party-celebrations',
+    question: "Name something a terrible houseguest does.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "OVERSTAYS WELCOME", points: 28 },
+      { rank: 2, text: "LEAVES A MESS", points: 22 },
+      { rank: 3, text: "EATS ALL THE FOOD", points: 16 },
+      { rank: 4, text: "SNOOPS AROUND", points: 11 },
+      { rank: 5, text: "STAYS UP TOO LATE", points: 8 },
+      { rank: 6, text: "DOESN'T HELP CLEAN", points: 7 },
+      { rank: 7, text: "TAKES LONG SHOWERS", points: 5 },
+      { rank: 8, text: "STEALS TOWELS", points: 3 },
+    ],
+  },
+  {
+    id: 42,
+    slideNumber: 0,
+    category: 'party-celebrations',
+    question: "Name something that can ruin a wedding reception.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "DRUNK GUEST", points: 29 },
+      { rank: 2, text: "BAD DJ / MUSIC", points: 18 },
+      { rank: 3, text: "TERRIBLE SPEECH", points: 14 },
+      { rank: 4, text: "FAMILY FIGHT", points: 12 },
+      { rank: 5, text: "BAD FOOD", points: 10 },
+      { rank: 6, text: "RAIN / BAD WEATHER", points: 8 },
+      { rank: 7, text: "DROPPED CAKE", points: 5 },
+      { rank: 8, text: "EX SHOWING UP", points: 4 },
+    ],
+  },
+  {
+    id: 43,
+    slideNumber: 0,
+    category: 'party-celebrations',
+    question: "Name a polite excuse people use to leave a party early.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "TIRED / SLEEPY", points: 30 },
+      { rank: 2, text: "BABYSITTER", points: 19 },
+      { rank: 3, text: "LET THE DOG OUT", points: 15 },
+      { rank: 4, text: "HEADACHE / SICK", points: 12 },
+      { rank: 5, text: "WORK IN THE MORNING", points: 9 },
+      { rank: 6, text: "LONG DRIVE HOME", points: 7 },
+      { rank: 7, text: "ANOTHER PARTY", points: 5 },
+      { rank: 8, text: "FAKE EMERGENCY", points: 3 },
+    ],
+  },
+  {
+    id: 44,
+    slideNumber: 0,
+    category: 'party-celebrations',
+    question: "Name something people always say on New Year's Eve.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "HAPPY NEW YEAR!", points: 36 },
+      { rank: 2, text: "NEW YEAR, NEW ME", points: 18 },
+      { rank: 3, text: "TEN, NINE, EIGHT...", points: 13 },
+      { rank: 4, text: "SEE YOU NEXT YEAR!", points: 11 },
+      { rank: 5, text: "CHEERS!", points: 8 },
+      { rank: 6, text: "WHERE'S THE CHAMPAGNE?", points: 6 },
+      { rank: 7, text: "I WON'T MAKE MIDNIGHT", points: 5 },
+      { rank: 8, text: "MY RESOLUTION IS...", points: 3 },
+    ],
+  },
+  {
+    id: 45,
+    slideNumber: 0,
+    category: 'food-drink',
+    question: "Name a snack people raid the kitchen for at midnight.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "CHIPS / DORITOS", points: 26 },
+      { rank: 2, text: "ICE CREAM", points: 22 },
+      { rank: 3, text: "COOKIES", points: 15 },
+      { rank: 4, text: "COLD PIZZA", points: 12 },
+      { rank: 5, text: "CEREAL", points: 9 },
+      { rank: 6, text: "CHEESE", points: 7 },
+      { rank: 7, text: "CHOCOLATE", points: 5 },
+      { rank: 8, text: "POPCORN", points: 4 },
+    ],
+  },
+  {
+    id: 46,
+    slideNumber: 0,
+    category: 'food-drink',
+    question: "Name something people order at a coffee shop besides plain coffee.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "LATTE", points: 27 },
+      { rank: 2, text: "DONUT / TIMBIT", points: 18 },
+      { rank: 3, text: "MUFFIN", points: 14 },
+      { rank: 4, text: "TEA / CHAI", points: 12 },
+      { rank: 5, text: "HOT CHOCOLATE", points: 10 },
+      { rank: 6, text: "CROISSANT", points: 8 },
+      { rank: 7, text: "ICED CAP / FRAPPE", points: 6 },
+      { rank: 8, text: "BAGEL", points: 5 },
+    ],
+  },
+  {
+    id: 47,
+    slideNumber: 0,
+    category: 'food-drink',
+    question: "Name a food that is almost impossible to eat neatly.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "RIBS", points: 28 },
+      { rank: 2, text: "TACOS", points: 22 },
+      { rank: 3, text: "SPAGHETTI", points: 16 },
+      { rank: 4, text: "CHICKEN WINGS", points: 12 },
+      { rank: 5, text: "CORN ON THE COB", points: 8 },
+      { rank: 6, text: "BURGER / SLOPPY JOE", points: 6 },
+      { rank: 7, text: "ICE CREAM CONE", points: 5 },
+      { rank: 8, text: "POWDERED DONUT", points: 3 },
+    ],
+  },
+  {
+    id: 48,
+    slideNumber: 0,
+    category: 'pop-culture',
+    question: "Name something people do while binge-watching a TV show.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "EAT SNACKS", points: 30 },
+      { rank: 2, text: "SCROLL ON PHONE", points: 21 },
+      { rank: 3, text: "FALL ASLEEP", points: 15 },
+      { rank: 4, text: "SAY 'ONE MORE EPISODE'", points: 11 },
+      { rank: 5, text: "SKIP THE INTRO", points: 8 },
+      { rank: 6, text: "COMMENT OUT LOUD", points: 6 },
+      { rank: 7, text: "WRAP IN A BLANKET", points: 5 },
+      { rank: 8, text: "PAUSE FOR BATHROOM", points: 4 },
+    ],
+  },
+  {
+    id: 49,
+    slideNumber: 0,
+    category: 'pop-culture',
+    question: "Name a classic board game that starts family arguments.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "MONOPOLY", points: 40 },
+      { rank: 2, text: "UNO", points: 18 },
+      { rank: 3, text: "SCRABBLE", points: 12 },
+      { rank: 4, text: "RISK", points: 9 },
+      { rank: 5, text: "SORRY!", points: 7 },
+      { rank: 6, text: "CATAN", points: 6 },
+      { rank: 7, text: "CLUE", points: 5 },
+      { rank: 8, text: "CHARADES / PICTIONARY", points: 3 },
+    ],
+  },
+  {
+    id: 50,
+    slideNumber: 0,
+    category: 'pop-culture',
+    question: "Name a song everyone knows the words to at karaoke.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "BOHEMIAN RHAPSODY", points: 26 },
+      { rank: 2, text: "DON'T STOP BELIEVIN'", points: 21 },
+      { rank: 3, text: "SWEET CAROLINE", points: 16 },
+      { rank: 4, text: "MR. BRIGHTSIDE", points: 11 },
+      { rank: 5, text: "I WILL SURVIVE", points: 9 },
+      { rank: 6, text: "LIVIN' ON A PRAYER", points: 7 },
+      { rank: 7, text: "WANNABE", points: 6 },
+      { rank: 8, text: "HAPPY BIRTHDAY", points: 4 },
+    ],
+  },
+  {
+    id: 51,
+    slideNumber: 0,
+    category: 'pop-culture',
+    question: "Name a movie cliché that happens in almost every action film.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "WALK AWAY FROM BLAST", points: 27 },
+      { rank: 2, text: "CAR CHASE", points: 21 },
+      { rank: 3, text: "VILLAIN MONOLOGUE", points: 16 },
+      { rank: 4, text: "NEVER RUNS OUT OF AMMO", points: 11 },
+      { rank: 5, text: "BOMB STOPPED AT 0:01", points: 9 },
+      { rank: 6, text: "ROMANTIC KISS AT END", points: 7 },
+      { rank: 7, text: "BAD GUYS MISS SHOTS", points: 5 },
+      { rank: 8, text: "ONE LAST JOB", points: 4 },
+    ],
+  },
+  {
+    id: 52,
+    slideNumber: 0,
+    category: 'work-tech',
+    question: "Name a phrase you hear on almost every Zoom or video call.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "YOU'RE ON MUTE", points: 36 },
+      { rank: 2, text: "CAN YOU HEAR ME?", points: 20 },
+      { rank: 3, text: "CAN YOU SEE MY SCREEN?", points: 14 },
+      { rank: 4, text: "SORRY, YOU GO FIRST", points: 9 },
+      { rank: 5, text: "YOU'RE FREEZING UP", points: 7 },
+      { rank: 6, text: "LET'S WAIT A MINUTE", points: 6 },
+      { rank: 7, text: "HARD STOP AT THE HOUR", points: 5 },
+      { rank: 8, text: "SORRY, THAT'S MY DOG", points: 3 },
+    ],
+  },
+  {
+    id: 53,
+    slideNumber: 0,
+    category: 'work-tech',
+    question: "Name something annoying that happens in a group chat.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "NON-STOP NOTIFICATIONS", points: 26 },
+      { rank: 2, text: "LEFT ON READ", points: 21 },
+      { rank: 3, text: "TOO MANY MEMES / GIFS", points: 15 },
+      { rank: 4, text: "SIDE CONVERSATIONS", points: 12 },
+      { rank: 5, text: "LATE NIGHT TEXTS", points: 9 },
+      { rank: 6, text: "ONE-WORD REPLIES", points: 7 },
+      { rank: 7, text: "UNSOLICITED PHOTOS", points: 6 },
+      { rank: 8, text: "ACCIDENTAL MESSAGE", points: 4 },
+    ],
+  },
+  {
+    id: 54,
+    slideNumber: 0,
+    category: 'work-tech',
+    question: "Name something people pretend to be doing when the boss walks by.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "TYPING FURIOUSLY", points: 32 },
+      { rank: 2, text: "READING EMAILS", points: 21 },
+      { rank: 3, text: "STARING AT SPREADSHEET", points: 16 },
+      { rank: 4, text: "ON A WORK CALL", points: 10 },
+      { rank: 5, text: "TAKING NOTES", points: 8 },
+      { rank: 6, text: "ORGANIZING DESK", points: 6 },
+      { rank: 7, text: "WALKING WITH PAPERS", points: 4 },
+      { rank: 8, text: "LOOKING STRESSED", points: 3 },
+    ],
+  },
+  {
+    id: 55,
+    slideNumber: 0,
+    category: 'home-family',
+    question: "Name something parents always yell from another room.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "DINNER IS READY!", points: 32 },
+      { rank: 2, text: "TURN THAT DOWN!", points: 19 },
+      { rank: 3, text: "CLEAN YOUR ROOM!", points: 15 },
+      { rank: 4, text: "COME HERE!", points: 11 },
+      { rank: 5, text: "TURN OFF THE LIGHTS!", points: 8 },
+      { rank: 6, text: "STOP FIGHTING!", points: 6 },
+      { rank: 7, text: "DO YOUR HOMEWORK!", points: 5 },
+      { rank: 8, text: "CLOSE THE DOOR!", points: 4 },
+    ],
+  },
+  {
+    id: 56,
+    slideNumber: 0,
+    category: 'home-family',
+    question: "Name something you always find in a junk drawer.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "BATTERIES", points: 28 },
+      { rank: 2, text: "RUBBER BANDS", points: 18 },
+      { rank: 3, text: "PENS / MARKERS", points: 15 },
+      { rank: 4, text: "TAPE", points: 11 },
+      { rank: 5, text: "SCISSORS", points: 9 },
+      { rank: 6, text: "OLD CHARGERS / CORDS", points: 8 },
+      { rank: 7, text: "MYSTERY KEYS", points: 6 },
+      { rank: 8, text: "TAKEOUT MENUS / SAUCES", points: 5 },
+    ],
+  },
+  {
+    id: 57,
+    slideNumber: 0,
+    category: 'travel-outdoors',
+    question: "Name something that happens on almost every family road trip.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "BATHROOM STOPS", points: 29 },
+      { rank: 2, text: "ARE WE THERE YET?", points: 22 },
+      { rank: 3, text: "FAST FOOD DRIVE-THRU", points: 15 },
+      { rank: 4, text: "FIGHT OVER MUSIC", points: 11 },
+      { rank: 5, text: "WRONG TURN / LOST", points: 8 },
+      { rank: 6, text: "CAR GAMES / I SPY", points: 6 },
+      { rank: 7, text: "SOMEONE FALLS ASLEEP", points: 5 },
+      { rank: 8, text: "TRAFFIC JAM", points: 4 },
+    ],
+  },
+  {
+    id: 58,
+    slideNumber: 0,
+    category: 'everyday-life',
+    question: "Name a classic excuse people give for skipping the gym.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "TOO TIRED", points: 29 },
+      { rank: 2, text: "TOO BUSY / NO TIME", points: 23 },
+      { rank: 3, text: "SORE FROM LAST TIME", points: 13 },
+      { rank: 4, text: "BAD WEATHER", points: 10 },
+      { rank: 5, text: "WORKED LATE", points: 9 },
+      { rank: 6, text: "NOT FEELING WELL", points: 7 },
+      { rank: 7, text: "FORGOT GYM CLOTHES", points: 5 },
+      { rank: 8, text: "STARTING MONDAY", points: 4 },
+    ],
+  },
+  {
+    id: 59,
+    slideNumber: 0,
+    category: 'wildcard-funny',
+    question: "Name something you definitely shouldn't say on a first date.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "TALK ABOUT YOUR EX", points: 32 },
+      { rank: 2, text: "I LOVE YOU", points: 21 },
+      { rank: 3, text: "FORGOT MY WALLET", points: 14 },
+      { rank: 4, text: "LIVE WITH MY PARENTS", points: 10 },
+      { rank: 5, text: "YOU LOOK DIFFERENT", points: 8 },
+      { rank: 6, text: "WANT TO GET MARRIED?", points: 6 },
+      { rank: 7, text: "I STALKED YOU ONLINE", points: 5 },
+      { rank: 8, text: "I'M STILL MARRIED", points: 4 },
+    ],
+  },
+  {
+    id: 60,
+    slideNumber: 0,
+    category: 'wildcard-funny',
+    question: "Name something people lie about to seem cooler than they are.",
+    totalPoints: 100,
+    answers: [
+      { rank: 1, text: "AGE", points: 25 },
+      { rank: 2, text: "SALARY / MONEY", points: 21 },
+      { rank: 3, text: "HEIGHT / WEIGHT", points: 15 },
+      { rank: 4, text: "HOW MUCH THEY WORK OUT", points: 12 },
+      { rank: 5, text: "BOOKS THEY'VE READ", points: 9 },
+      { rank: 6, text: "CELEBRITIES THEY MET", points: 7 },
+      { rank: 7, text: "BANDS THEY LISTEN TO", points: 6 },
+      { rank: 8, text: "COOKING SKILLS", points: 5 },
     ],
   },
 ];

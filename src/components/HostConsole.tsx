@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { ROUNDS } from '../data/rounds';
-import type { ActiveTeam, GameController, Multiplier } from '../types/game';
+import { ROUNDS, ROUND_CATEGORY_MAP } from '../data/rounds';
+import type { ActiveTeam, GameController, Multiplier, QuestionDisplayMode } from '../types/game';
 import { getViewUrl } from '../utils/assets';
+import { FastMoneyHostPanel } from './FastMoneyHostPanel';
 
 interface HostConsoleProps {
   game: GameController;
   isFullscreen: boolean;
+  wakeLockActive?: boolean;
   onToggleFullscreen: () => void;
   onOpenRoundPicker: () => void;
   onOpenCustomRound: () => void;
@@ -165,6 +167,7 @@ export function HomeResetModal({
 export function HostConsole({
   game,
   isFullscreen,
+  wakeLockActive = false,
   onToggleFullscreen,
   onOpenRoundPicker,
   onOpenCustomRound,
@@ -178,6 +181,8 @@ export function HostConsole({
     currentRound,
     tvConnected,
     tvAudioUnlocked,
+    tvMusicPlaying,
+    tvCurrentMusicId,
     localAudioUnlocked,
     canUndo,
     undoCount,
@@ -194,6 +199,24 @@ export function HostConsole({
   const isAwarded = state.roundAwardedTo !== null;
   const allRevealed = state.revealedIndices.length >= currentRound.answers.length;
   const isStealZone = state.strikes >= 3 && !isAwarded;
+  const stealingTeam: 1 | 2 | null =
+    isStealZone && state.activeTeam ? (state.activeTeam === 1 ? 2 : 1) : null;
+
+  const categoryMeta = currentRound.category ? ROUND_CATEGORY_MAP[currentRound.category] : null;
+
+  const remainingAnswers = currentRound.answers.filter(
+    (_, idx) => !state.revealedIndices.includes(idx)
+  );
+  const remainingCount = remainingAnswers.length;
+  const remainingPoints = remainingAnswers.reduce(
+    (sum, ans) => sum + ans.points * state.multiplier,
+    0
+  );
+
+  const nextSequentialRound = !isFinalRound ? allRounds[state.roundIndex + 1] : null;
+  const nextSequentialPlayed =
+    nextSequentialRound !== null && state.playedRounds.includes(nextSequentialRound.id);
+  const hasAnyUnplayed = allRounds.some((r) => !state.playedRounds.includes(r.id));
 
   const tvUrl = getViewUrl('tv');
   const leftCol = currentRound.answers.slice(0, 4);
@@ -214,7 +237,20 @@ export function HostConsole({
   };
 
   const activeAudioReady =
-    state.audioTarget === 'tv' ? (tvConnected ? tvAudioUnlocked : localAudioUnlocked) : localAudioUnlocked;
+    state.audioTarget === 'tv'
+      ? tvConnected
+        ? tvAudioUnlocked
+        : localAudioUnlocked
+      : localAudioUnlocked;
+
+  const effectiveMusicPlaying =
+    state.audioTarget === 'tv' ? (tvConnected ? tvMusicPlaying : isMusicPlaying) : isMusicPlaying;
+  const effectiveMusicId =
+    state.audioTarget === 'tv'
+      ? tvConnected
+        ? tvCurrentMusicId
+        : currentMusicId
+      : currentMusicId;
 
   const winnerSummary =
     state.team1Score > state.team2Score
@@ -250,9 +286,7 @@ export function HostConsole({
                 : `Click or press ${ans.rank} to reveal on TV (+${effectivePts} pts)`
           }
         >
-          <span className="hc-ans-rank">
-            {isTopAnswer ? '★1' : ans.rank}
-          </span>
+          <span className="hc-ans-rank">{isTopAnswer ? '★1' : ans.rank}</span>
           <span className="hc-ans-info">
             <span className="hc-ans-text">{ans.text}</span>
             <span className="hc-ans-sub">
@@ -299,12 +333,21 @@ export function HostConsole({
               title={
                 tvConnected
                   ? 'TV Display tab is connected and syncing live via BroadcastChannel'
-                  : 'Open the TV Window or cast the main page to sync live'
+                  : 'Click Open TV Window, then cast that tab or drag it to your TV screen'
               }
             >
               <span className="hc-dot" />
               {tvConnected ? 'TV Connected' : 'TV Not Open'}
             </span>
+
+            {wakeLockActive && (
+              <span
+                className="hc-pill hc-pill-awake"
+                title="Screen Wake Lock active — laptop screen will stay awake during the game"
+              >
+                ☀️ Awake
+              </span>
+            )}
 
             <button
               id="hc-open-tv-btn"
@@ -382,6 +425,18 @@ export function HostConsole({
           </button>
 
           <button
+            id="hc-fast-money-btn"
+            type="button"
+            className={`hc-btn hc-btn-sm ${
+              state.screen === 'fast-money' ? 'hc-btn-amber-solid' : 'hc-btn-ghost'
+            }`}
+            onClick={() => game.openFastMoney()}
+            title="Launch the 2-Player Fast Money 200-Point Bonus Round"
+          >
+            ⚡ Fast Money
+          </button>
+
+          <button
             id="hc-finale-jump-btn"
             type="button"
             className={`hc-btn hc-btn-sm ${
@@ -418,8 +473,8 @@ export function HostConsole({
         {/* Team 1 */}
         <div
           className={`hc-team-strip ${state.activeTeam === 1 ? 'is-controlling' : ''} ${
-            state.roundAwardedTo === 1 ? 'is-winner' : ''
-          }`}
+            stealingTeam === 1 ? 'is-stealing' : ''
+          } ${state.roundAwardedTo === 1 ? 'is-winner' : ''}`}
         >
           <div className="hc-team-meta">
             <input
@@ -432,7 +487,13 @@ export function HostConsole({
               maxLength={22}
               aria-label="Team 1 Name"
             />
-            {state.activeTeam === 1 && <span className="hc-playing-tag">PLAYING</span>}
+            {stealingTeam === 1 ? (
+              <span className="hc-steal-tag">STEAL!</span>
+            ) : state.activeTeam === 1 ? (
+              <span className="hc-playing-tag">
+                {isStealZone ? '3 STRIKES' : 'PLAYING'}
+              </span>
+            ) : null}
           </div>
           <div className="hc-team-score-group">
             <span className="hc-team-score" aria-live="polite">
@@ -462,9 +523,11 @@ export function HostConsole({
               ? 'INTERMISSION BREAK'
               : state.screen === 'round'
                 ? `ROUND ${currentRound.id} OF ${allRounds.length}`
-                : state.screen === 'title'
-                  ? 'TITLE SCREEN'
-                  : 'GRAND FINALE'}
+                : state.screen === 'fast-money'
+                  ? 'FAST MONEY BONUS'
+                  : state.screen === 'title'
+                    ? 'TITLE SCREEN'
+                    : 'GRAND FINALE'}
           </div>
           <div className="hc-match-sub">
             {state.playedRounds.length} played • {winnerSummary}
@@ -483,7 +546,9 @@ export function HostConsole({
         <div
           className={`hc-team-strip hc-team-strip-right ${
             state.activeTeam === 2 ? 'is-controlling' : ''
-          } ${state.roundAwardedTo === 2 ? 'is-winner' : ''}`}
+          } ${stealingTeam === 2 ? 'is-stealing' : ''} ${
+            state.roundAwardedTo === 2 ? 'is-winner' : ''
+          }`}
         >
           <div className="hc-team-score-group">
             <div className="hc-nudges" aria-label="Adjust Team 2 Score">
@@ -505,7 +570,13 @@ export function HostConsole({
             </span>
           </div>
           <div className="hc-team-meta hc-team-meta-right">
-            {state.activeTeam === 2 && <span className="hc-playing-tag">PLAYING</span>}
+            {stealingTeam === 2 ? (
+              <span className="hc-steal-tag">STEAL!</span>
+            ) : state.activeTeam === 2 ? (
+              <span className="hc-playing-tag">
+                {isStealZone ? '3 STRIKES' : 'PLAYING'}
+              </span>
+            ) : null}
             <input
               id="hc-team2-name"
               type="text"
@@ -530,7 +601,8 @@ export function HostConsole({
               <h1 className="hc-hero-title">Ready for Friendly Feud!</h1>
               <p className="hc-hero-desc">
                 Edit team names above, make sure your TV Display tab is cast and audio-unlocked,
-                then launch Round 1 — or pick any of the {allRounds.length} survey rounds.
+                then launch Round 1 — or pick from {allRounds.length} survey rounds across 8
+                categories, plus Fast Money!
               </p>
               <div className="hc-hero-actions">
                 {hasActiveProgress ? (
@@ -571,6 +643,13 @@ export function HostConsole({
                 </button>
                 <button
                   type="button"
+                  className="hc-btn hc-btn-amber-outline hc-btn-lg"
+                  onClick={() => game.openFastMoney()}
+                >
+                  ⚡ Fast Money Bonus
+                </button>
+                <button
+                  type="button"
                   className="hc-btn hc-btn-ghost hc-btn-lg"
                   onClick={onOpenCustomRound}
                 >
@@ -603,16 +682,24 @@ export function HostConsole({
               </p>
               <div className="hc-hero-actions">
                 <button
-                  id="hc-new-game-reset-btn"
+                  id="hc-finale-fast-money-btn"
                   type="button"
                   className="hc-btn hc-btn-gold hc-btn-lg"
+                  onClick={() => game.openFastMoney()}
+                >
+                  ⚡ Play Fast Money Bonus (200 Pts)
+                </button>
+                <button
+                  id="hc-new-game-reset-btn"
+                  type="button"
+                  className="hc-btn hc-btn-primary hc-btn-lg"
                   onClick={game.resetToHome}
                 >
                   🔄 Start New Game (Reset to Home)
                 </button>
                 <button
                   type="button"
-                  className="hc-btn hc-btn-primary hc-btn-lg"
+                  className="hc-btn hc-btn-ghost hc-btn-lg"
                   onClick={game.resumeGame}
                 >
                   Back to Round {currentRound.id}
@@ -628,6 +715,8 @@ export function HostConsole({
             </section>
           )}
 
+          {state.screen === 'fast-money' && <FastMoneyHostPanel game={game} />}
+
           {state.screen === 'round' && (
             <>
               {/* QUESTION & BOARD CONTROL CARD */}
@@ -637,27 +726,59 @@ export function HostConsole({
                     <span className="hc-round-pill">
                       ROUND {currentRound.id} / {allRounds.length}
                     </span>
+                    {categoryMeta && (
+                      <span
+                        className="hc-cat-badge"
+                        style={{
+                          borderColor: `${categoryMeta.accentColor}88`,
+                          backgroundColor: `${categoryMeta.accentColor}20`,
+                          color: categoryMeta.accentColor,
+                        }}
+                      >
+                        {categoryMeta.emoji} {categoryMeta.label}
+                      </span>
+                    )}
                     {isCustomRound && <span className="hc-tag-custom">CUSTOM</span>}
                     {state.playedRounds.includes(currentRound.id) && (
                       <span className="hc-tag-played">PLAYED ✓</span>
                     )}
-                    {state.questionVisible && (
-                      <span className="hc-tag-on-tv">ON TV NOW</span>
-                    )}
+                    <span className="hc-remaining-pill" aria-live="polite">
+                      Remaining: {remainingPoints} pts ({remainingCount} left)
+                    </span>
                   </div>
 
                   <div className="hc-q-actions">
-                    <button
-                      id="hc-toggle-question-btn"
-                      type="button"
-                      className={`hc-btn hc-btn-sm ${
-                        state.questionVisible ? 'hc-btn-danger' : 'hc-btn-primary'
-                      }`}
-                      onClick={() => game.toggleQuestion()}
+                    <div
+                      className="hc-segmented hc-segmented-xs"
+                      role="radiogroup"
+                      aria-label="TV Question Display Mode"
                     >
-                      {state.questionVisible ? 'Hide Question on TV (Q)' : 'Show Question on TV (Q)'}
-                    </button>
-                    <label className="hc-autohide-check" title="Automatically hide Question Banner after 4 seconds">
+                      {(
+                        [
+                          { val: 'off', label: 'Off' },
+                          { val: 'strip', label: '📌 Top Strip' },
+                          { val: 'full', label: '📺 Full Card' },
+                        ] as { val: QuestionDisplayMode; label: string }[]
+                      ).map((opt) => (
+                        <button
+                          key={opt.val}
+                          id={`hc-qmode-${opt.val}`}
+                          type="button"
+                          role="radio"
+                          aria-checked={state.questionDisplayMode === opt.val}
+                          className={state.questionDisplayMode === opt.val ? 'is-selected' : ''}
+                          onClick={() => game.setQuestionDisplayMode(opt.val)}
+                          title="Shortcut: Q cycles Off → Top Strip → Full Card"
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <label
+                      className="hc-autohide-check"
+                      title="Automatically collapse Full Question Card to Top Strip after 4 seconds"
+                    >
                       <input
                         type="checkbox"
                         checked={state.questionAutoHide}
@@ -674,7 +795,11 @@ export function HostConsole({
                 <div className="hc-control-row">
                   <div className="hc-board-control">
                     <span className="hc-mini-label">BOARD CONTROL</span>
-                    <div className="hc-segmented" role="radiogroup" aria-label="Active Team Control">
+                    <div
+                      className="hc-segmented"
+                      role="radiogroup"
+                      aria-label="Active Team Control"
+                    >
                       {(
                         [
                           { val: null, label: 'Face-Off' },
@@ -725,8 +850,9 @@ export function HostConsole({
                     ANSWER KEY — CLICK OR PRESS 1–8 TO FLIP ON TV
                   </span>
                   <span className="hc-answers-count">
-                    {state.revealedIndices.length}/{currentRound.answers.length} revealed • Board
-                    Total: {currentRound.totalPoints * state.multiplier} pts
+                    {state.revealedIndices.length}/{currentRound.answers.length} revealed •{' '}
+                    <strong>{remainingPoints} pts left</strong> • Board Total:{' '}
+                    {currentRound.totalPoints * state.multiplier} pts
                   </span>
                 </div>
 
@@ -792,13 +918,13 @@ export function HostConsole({
                 className="hc-btn hc-btn-ghost hc-btn-xs"
                 onClick={game.clearStrikes}
                 disabled={state.strikes === 0}
-                title="Clear all strikes (Backspace)"
+                title="Clear all strikes (K or Backspace)"
               >
-                Clear X
+                Clear X (K)
               </button>
 
               <div className="hc-timer-controls">
-                <span className="hc-mini-label">CLOCK</span>
+                <span className="hc-mini-label">CLOCK (T)</span>
                 {state.stealTimer.active ? (
                   <>
                     <span
@@ -823,6 +949,7 @@ export function HostConsole({
                       className="hc-btn hc-btn-subtle hc-btn-xs"
                       onClick={() => game.startStealTimer(10)}
                       disabled={state.screen !== 'round'}
+                      title="Start 10-second Steal Clock (T)"
                     >
                       10s
                     </button>
@@ -831,6 +958,7 @@ export function HostConsole({
                       className="hc-btn hc-btn-subtle hc-btn-xs"
                       onClick={() => game.startStealTimer(15)}
                       disabled={state.screen !== 'round'}
+                      title="Start 15-second Steal Clock"
                     >
                       15s
                     </button>
@@ -867,10 +995,16 @@ export function HostConsole({
               <button
                 id="hc-award-team1-btn"
                 type="button"
-                className={`hc-btn hc-btn-award ${state.roundAwardedTo === 1 ? 'is-awarded' : ''}`}
+                className={`hc-btn hc-btn-award ${state.roundAwardedTo === 1 ? 'is-awarded' : ''} ${
+                  stealingTeam === 1 && state.roundPot > 0 ? 'is-steal-target' : ''
+                }`}
                 onClick={() => game.awardRound(1)}
-                disabled={state.screen !== 'round' || isAwarded}
-                title={`Award ${state.roundPot} pts to ${state.team1Name || 'Team 1'} (A)`}
+                disabled={state.screen !== 'round' || isAwarded || state.roundPot <= 0}
+                title={
+                  state.roundPot <= 0
+                    ? 'Reveal at least one answer before awarding points'
+                    : `Award ${state.roundPot} pts to ${state.team1Name || 'Team 1'} (A)`
+                }
               >
                 {state.roundAwardedTo === 1
                   ? `✓ +${state.lastAwardedPoints} → ${state.team1Name || 'Team 1'}`
@@ -880,10 +1014,16 @@ export function HostConsole({
               <button
                 id="hc-award-team2-btn"
                 type="button"
-                className={`hc-btn hc-btn-award ${state.roundAwardedTo === 2 ? 'is-awarded' : ''}`}
+                className={`hc-btn hc-btn-award ${state.roundAwardedTo === 2 ? 'is-awarded' : ''} ${
+                  stealingTeam === 2 && state.roundPot > 0 ? 'is-steal-target' : ''
+                }`}
                 onClick={() => game.awardRound(2)}
-                disabled={state.screen !== 'round' || isAwarded}
-                title={`Award ${state.roundPot} pts to ${state.team2Name || 'Team 2'} (L)`}
+                disabled={state.screen !== 'round' || isAwarded || state.roundPot <= 0}
+                title={
+                  state.roundPot <= 0
+                    ? 'Reveal at least one answer before awarding points'
+                    : `Award ${state.roundPot} pts to ${state.team2Name || 'Team 2'} (L)`
+                }
               >
                 {state.roundAwardedTo === 2
                   ? `✓ +${state.lastAwardedPoints} → ${state.team2Name || 'Team 2'}`
@@ -894,12 +1034,16 @@ export function HostConsole({
             <button
               id="hc-reveal-all-btn"
               type="button"
-              className="hc-btn hc-btn-amber-outline hc-btn-block hc-btn-sm"
+              className={`hc-btn hc-btn-amber-outline hc-btn-block hc-btn-sm ${
+                isAwarded && !allRevealed ? 'is-next-step' : ''
+              }`}
               onClick={game.revealAllAnswers}
               disabled={state.screen !== 'round' || allRevealed}
               title="Reveal all remaining unrevealed tiles without changing the score (R)"
             >
-              Reveal Remaining (Unscored) (R)
+              {isAwarded && !allRevealed
+                ? `✨ Reveal Remaining ${remainingCount} (Unscored) (R)`
+                : 'Reveal Remaining (Unscored) (R)'}
             </button>
 
             <div className="hc-flow-grid">
@@ -916,12 +1060,26 @@ export function HostConsole({
               <button
                 id="hc-next-round-btn"
                 type="button"
-                className="hc-btn hc-btn-primary hc-btn-sm hc-span-2"
-                onClick={game.nextRound}
+                className={`hc-btn hc-btn-primary hc-btn-sm hc-span-2 ${
+                  isAwarded && allRevealed ? 'is-next-step' : ''
+                }`}
+                onClick={
+                  nextSequentialPlayed && hasAnyUnplayed
+                    ? game.jumpToNextUnplayed
+                    : game.nextRound
+                }
                 disabled={state.screen !== 'round'}
-                title="Advance to Next Round (N)"
+                title={
+                  nextSequentialPlayed && hasAnyUnplayed
+                    ? 'Next sequential round was already played — click to jump to the Next Unplayed round!'
+                    : 'Advance to Next Round (N)'
+                }
               >
-                {isFinalRound ? 'Finish → Final Scores (N)' : `Next Round → (N)`}
+                {isFinalRound
+                  ? 'Finish → Final Scores (N)'
+                  : nextSequentialPlayed && hasAnyUnplayed
+                    ? 'Next Unplayed →'
+                    : 'Next Round → (N)'}
               </button>
             </div>
 
@@ -958,7 +1116,7 @@ export function HostConsole({
                 id="hc-random-round-btn"
                 type="button"
                 className="hc-btn hc-btn-ghost hc-btn-xs"
-                onClick={game.jumpToRandomUnplayed}
+                onClick={() => game.jumpToRandomUnplayed()}
                 title="Jump to a random unplayed survey round"
               >
                 🎲 Random
@@ -992,7 +1150,11 @@ export function HostConsole({
             <div className="hc-panel-head">
               <span className="hc-panel-title">STUDIO AUDIO</span>
               <div className="hc-audio-head-right">
-                <div className="hc-segmented hc-segmented-xs" role="radiogroup" aria-label="Audio Output">
+                <div
+                  className="hc-segmented hc-segmented-xs"
+                  role="radiogroup"
+                  aria-label="Audio Output"
+                >
                   <button
                     id="hc-audio-tv-btn"
                     type="button"
@@ -1060,7 +1222,7 @@ export function HostConsole({
               <button
                 type="button"
                 className={`hc-sfx-pad ${
-                  isMusicPlaying && currentMusicId === 'themeFull' ? 'is-active' : ''
+                  effectiveMusicPlaying && effectiveMusicId === 'themeFull' ? 'is-active' : ''
                 }`}
                 onClick={() => game.playSound('themeFull')}
               >
@@ -1069,7 +1231,7 @@ export function HostConsole({
               <button
                 type="button"
                 className={`hc-sfx-pad ${
-                  isMusicPlaying && currentMusicId === 'themeBumper' ? 'is-active' : ''
+                  effectiveMusicPlaying && effectiveMusicId === 'themeBumper' ? 'is-active' : ''
                 }`}
                 onClick={() => game.playSound('themeBumper')}
                 title="Shortcut: B"

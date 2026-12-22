@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ROUNDS, type RoundData } from '../data/rounds';
+import { FAST_MONEY_SETS } from '../data/fastMoney';
+import { ROUNDS, type RoundCategory, type RoundData } from '../data/rounds';
 import type { SoundId } from '../data/sounds';
 import type {
   ActiveTeam,
   AudioTarget,
   BroadcastBannerEvent,
   CustomRoundInput,
+  FastMoneyEntry,
+  FastMoneyState,
   GameController,
   GameState,
   Multiplier,
+  QuestionDisplayMode,
   ScreenMode,
   SyncMessage,
   SyncSoundCommand,
@@ -25,6 +29,113 @@ const STRIKE_OVERLAY_DURATION_MS = 1250;
 const BANNER_DURATION_MS = 2600;
 const PEER_TIMEOUT_MS = 5200;
 const HEARTBEAT_INTERVAL_MS = 1500;
+const FAST_MONEY_WIN_TARGET = 200;
+
+function createEmptyFastMoneyEntries(): FastMoneyEntry[] {
+  return Array.from({ length: 5 }, () => ({
+    answer: '',
+    points: null,
+    answerRevealed: false,
+    pointsRevealed: false,
+  }));
+}
+
+function createInitialFastMoneyState(
+  setIndex = 0,
+  player1Name = 'PLAYER 1',
+  player2Name = 'PLAYER 2'
+): FastMoneyState {
+  const safeSetIndex = Math.max(0, Math.min(FAST_MONEY_SETS.length - 1, Math.round(setIndex)));
+  return {
+    setIndex: safeSetIndex,
+    activePlayer: 1,
+    hidePlayer1OnTv: false,
+    player1Name: player1Name.slice(0, 20) || 'PLAYER 1',
+    player2Name: player2Name.slice(0, 20) || 'PLAYER 2',
+    player1: createEmptyFastMoneyEntries(),
+    player2: createEmptyFastMoneyEntries(),
+    timerActive: false,
+    timerSecondsLeft: 20,
+    timerDuration: 20,
+    duplicateFlashId: 0,
+    winCelebrated: false,
+  };
+}
+
+function sanitizeFastMoneyEntries(raw: unknown): FastMoneyEntry[] {
+  const base = createEmptyFastMoneyEntries();
+  if (!Array.isArray(raw)) return base;
+  return base.map((fallback, idx) => {
+    const item = raw[idx];
+    if (!item || typeof item !== 'object') return fallback;
+    const obj = item as Partial<FastMoneyEntry>;
+    const points =
+      typeof obj.points === 'number' && Number.isFinite(obj.points)
+        ? Math.max(0, Math.min(100, Math.round(obj.points)))
+        : null;
+    return {
+      answer: typeof obj.answer === 'string' ? obj.answer.slice(0, 32) : '',
+      points,
+      answerRevealed: Boolean(obj.answerRevealed),
+      pointsRevealed: Boolean(obj.pointsRevealed),
+    };
+  });
+}
+
+function sanitizeFastMoneyState(raw: unknown): FastMoneyState {
+  const base = createInitialFastMoneyState();
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Partial<FastMoneyState>;
+  const activePlayer: 1 | 2 = obj.activePlayer === 2 ? 2 : 1;
+  const defaultDuration = activePlayer === 1 ? 20 : 25;
+  const timerDuration =
+    typeof obj.timerDuration === 'number' && Number.isFinite(obj.timerDuration)
+      ? Math.max(5, Math.min(60, Math.round(obj.timerDuration)))
+      : defaultDuration;
+  const timerSecondsLeft =
+    typeof obj.timerSecondsLeft === 'number' && Number.isFinite(obj.timerSecondsLeft)
+      ? Math.max(0, Math.min(timerDuration, Math.round(obj.timerSecondsLeft)))
+      : timerDuration;
+
+  return {
+    setIndex:
+      typeof obj.setIndex === 'number' && Number.isFinite(obj.setIndex)
+        ? Math.max(0, Math.min(FAST_MONEY_SETS.length - 1, Math.round(obj.setIndex)))
+        : 0,
+    activePlayer,
+    hidePlayer1OnTv: Boolean(obj.hidePlayer1OnTv),
+    player1Name:
+      typeof obj.player1Name === 'string' && obj.player1Name.trim()
+        ? obj.player1Name.slice(0, 20)
+        : 'PLAYER 1',
+    player2Name:
+      typeof obj.player2Name === 'string' && obj.player2Name.trim()
+        ? obj.player2Name.slice(0, 20)
+        : 'PLAYER 2',
+    player1: sanitizeFastMoneyEntries(obj.player1),
+    player2: sanitizeFastMoneyEntries(obj.player2),
+    // Never resurrect an active timer across page reload
+    timerActive: false,
+    timerSecondsLeft,
+    timerDuration,
+    duplicateFlashId:
+      typeof obj.duplicateFlashId === 'number' && Number.isFinite(obj.duplicateFlashId)
+        ? Math.max(0, Math.round(obj.duplicateFlashId))
+        : 0,
+    winCelebrated: Boolean(obj.winCelebrated),
+  };
+}
+
+function calcFastMoneyRevealedTotal(fm: FastMoneyState): number {
+  let sum = 0;
+  for (const e of fm.player1) {
+    if (e.pointsRevealed && typeof e.points === 'number') sum += e.points;
+  }
+  for (const e of fm.player2) {
+    if (e.pointsRevealed && typeof e.points === 'number') sum += e.points;
+  }
+  return sum;
+}
 
 function loadCustomRounds(): RoundData[] {
   try {
@@ -71,12 +182,14 @@ function createInitialState(customRounds: RoundData[] = []): GameState {
     strikes: 0,
     strikeOverlay: null,
     banner: null,
+    questionDisplayMode: 'off',
     questionVisible: false,
     questionAutoHide: false,
     roundAwardedTo: null,
     lastAwardedPoints: 0,
     intermission: false,
     stealTimer: { active: false, secondsLeft: 0, duration: 10 },
+    fastMoney: createInitialFastMoneyState(),
     audioTarget: 'tv',
     musicVolume: 0.7,
     sfxVolume: 1.0,
@@ -100,6 +213,16 @@ function sanitizeIndices(val: unknown): number[] {
 function clampUnit(val: unknown, fallback: number): number {
   if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
   return Math.max(0, Math.min(1, val));
+}
+
+function sanitizeQuestionDisplayMode(
+  mode: unknown,
+  legacyVisible: unknown
+): QuestionDisplayMode {
+  if (mode === 'off' || mode === 'strip' || mode === 'full') {
+    return mode;
+  }
+  return legacyVisible ? 'full' : 'off';
 }
 
 function loadPersistedState(): GameState {
@@ -127,7 +250,10 @@ function loadPersistedState(): GameState {
       parsed.multiplier === 2 || parsed.multiplier === 3 ? parsed.multiplier : 1;
 
     const screen: ScreenMode =
-      parsed.screen === 'title' || parsed.screen === 'round' || parsed.screen === 'finale'
+      parsed.screen === 'title' ||
+      parsed.screen === 'round' ||
+      parsed.screen === 'finale' ||
+      parsed.screen === 'fast-money'
         ? parsed.screen
         : 'title';
 
@@ -145,6 +271,11 @@ function loadPersistedState(): GameState {
     const playedRounds = Array.isArray(parsed.playedRounds)
       ? Array.from(new Set(parsed.playedRounds.filter((n): n is number => typeof n === 'number')))
       : [];
+
+    const questionDisplayMode = sanitizeQuestionDisplayMode(
+      parsed.questionDisplayMode,
+      parsed.questionVisible
+    );
 
     return {
       ...base,
@@ -178,12 +309,16 @@ function loadPersistedState(): GameState {
           : 0,
       multiplier,
       strikes:
-        typeof parsed.strikes === 'number' ? Math.max(0, Math.min(3, Math.round(parsed.strikes))) : 0,
+        typeof parsed.strikes === 'number'
+          ? Math.max(0, Math.min(3, Math.round(parsed.strikes)))
+          : 0,
       // Never resurrect stale transient overlays or ticking timers on reload
       strikeOverlay: null,
       banner: null,
       stealTimer: { active: false, secondsLeft: 0, duration: 10 },
-      questionVisible: Boolean(parsed.questionVisible),
+      fastMoney: sanitizeFastMoneyState(parsed.fastMoney),
+      questionDisplayMode,
+      questionVisible: questionDisplayMode !== 'off',
       questionAutoHide: Boolean(parsed.questionAutoHide),
       roundAwardedTo,
       lastAwardedPoints:
@@ -234,14 +369,20 @@ export function useGameSync(viewMode: ViewMode): GameController {
   const bannerTimerRef = useRef<number | null>(null);
   const questionTimerRef = useRef<number | null>(null);
   const stealStingTimerRef = useRef<number | null>(null);
+  const boardClearTimerRef = useRef<number | null>(null);
   const stealCountdownRef = useRef<number | null>(null);
+  const fastMoneyCountdownRef = useRef<number | null>(null);
 
-  // Peer presence tracking (distinguish dedicated ?view=tv from / all-in-one stage)
+  // Peer presence & audio/music telemetry tracking
   const dedicatedTvLastSeenRef = useRef<number>(0);
   const stageAllLastSeenRef = useRef<number>(0);
   const hostLastSeenRef = useRef<number>(0);
   const dedicatedTvUnlockedRef = useRef<boolean>(false);
   const stageAllUnlockedRef = useRef<boolean>(false);
+  const dedicatedTvMusicPlayingRef = useRef<boolean>(false);
+  const dedicatedTvMusicIdRef = useRef<SoundId | null>(null);
+  const stageAllMusicPlayingRef = useRef<boolean>(false);
+  const stageAllMusicIdRef = useRef<SoundId | null>(null);
 
   const [state, setState] = useState<GameState>(() => loadPersistedState());
   const stateRef = useRef<GameState>(state);
@@ -251,6 +392,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
   const [tvConnected, setTvConnected] = useState(false);
   const [hostConnected, setHostConnected] = useState(false);
   const [tvAudioUnlocked, setTvAudioUnlocked] = useState(false);
+  const [tvMusicPlaying, setTvMusicPlaying] = useState(false);
+  const [tvCurrentMusicId, setTvCurrentMusicId] = useState<SoundId | null>(null);
   const [localAudioUnlocked, setLocalAudioUnlocked] = useState(() => soundEngine.isUnlocked());
   const [isMusicPlaying, setIsMusicPlaying] = useState(() => soundEngine.isMusicPlaying());
   const [currentMusicId, setCurrentMusicId] = useState<SoundId | null>(() =>
@@ -289,12 +432,33 @@ export function useGameSync(viewMode: ViewMode): GameController {
     }
   }, []);
 
+  const clearBoardClearTimer = useCallback(() => {
+    if (boardClearTimerRef.current !== null) {
+      window.clearTimeout(boardClearTimerRef.current);
+      boardClearTimerRef.current = null;
+    }
+  }, []);
+
   const clearStealCountdown = useCallback(() => {
     if (stealCountdownRef.current !== null) {
       window.clearInterval(stealCountdownRef.current);
       stealCountdownRef.current = null;
     }
   }, []);
+
+  const clearFastMoneyCountdown = useCallback(() => {
+    if (fastMoneyCountdownRef.current !== null) {
+      window.clearInterval(fastMoneyCountdownRef.current);
+      fastMoneyCountdownRef.current = null;
+    }
+  }, []);
+
+  const clearAllRoundTimers = useCallback(() => {
+    clearStealStingTimer();
+    clearBoardClearTimer();
+    clearStealCountdown();
+    clearFastMoneyCountdown();
+  }, [clearBoardClearTimer, clearFastMoneyCountdown, clearStealCountdown, clearStealStingTimer]);
 
   const broadcastMessage = useCallback((msg: SyncMessage) => {
     try {
@@ -304,31 +468,56 @@ export function useGameSync(viewMode: ViewMode): GameController {
     }
   }, []);
 
+  const broadcastHeartbeatNow = useCallback(() => {
+    broadcastMessage({
+      type: 'PEER_HEARTBEAT',
+      senderId: senderIdRef.current,
+      viewMode,
+      audioUnlocked: soundEngine.isUnlocked(),
+      musicPlaying: soundEngine.isMusicPlaying(),
+      currentMusicId: soundEngine.getCurrentMusicId(),
+      timestamp: Date.now(),
+    });
+  }, [broadcastMessage, viewMode]);
+
   // Preload audio buffers & subscribe to soundEngine state changes
   useEffect(() => {
     void soundEngine.preloadAll();
 
     const syncAudioUI = () => {
-      setLocalAudioUnlocked(soundEngine.isUnlocked());
-      setIsMusicPlaying(soundEngine.isMusicPlaying());
-      setCurrentMusicId(soundEngine.getCurrentMusicId());
+      const unlocked = soundEngine.isUnlocked();
+      const playing = soundEngine.isMusicPlaying();
+      const musicId = soundEngine.getCurrentMusicId();
+      setLocalAudioUnlocked(unlocked);
+      setIsMusicPlaying(playing);
+      setCurrentMusicId(musicId);
+      // Immediately push music/unlock telemetry so Host soundboard pads light up without waiting for next heartbeat
+      broadcastMessage({
+        type: 'PEER_HEARTBEAT',
+        senderId: senderIdRef.current,
+        viewMode,
+        audioUnlocked: unlocked,
+        musicPlaying: playing,
+        currentMusicId: musicId,
+        timestamp: Date.now(),
+      });
     };
 
     syncAudioUI();
     const unsubEngine = soundEngine.subscribe(syncAudioUI);
     const unsubUnlock = soundEngine.onUnlockChange((unlocked) => {
       setLocalAudioUnlocked(unlocked);
-      // Immediately push telemetry to Host Console so "TV Audio Ready" updates without delay
       broadcastMessage({
         type: 'PEER_HEARTBEAT',
         senderId: senderIdRef.current,
         viewMode,
         audioUnlocked: unlocked,
+        musicPlaying: soundEngine.isMusicPlaying(),
+        currentMusicId: soundEngine.getCurrentMusicId(),
         timestamp: Date.now(),
       });
     });
 
-    // Global first-gesture auto-unlock on TV / All-in-One / Host
     const handleFirstGesture = () => {
       if (!soundEngine.isUnlocked()) {
         void soundEngine.unlock();
@@ -345,7 +534,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
     };
   }, [broadcastMessage, viewMode]);
 
-  // Synchronously mirror mute & volume state to the Web Audio engine (eliminates useEffect race with back-to-back SOUND_EVENTs)
+  // Synchronously mirror mute & volume state to the Web Audio engine
   const applyAudioParams = useCallback((s: GameState) => {
     if (soundEngine.isMuted() !== s.isMuted) {
       soundEngine.setMuted(s.isMuted);
@@ -358,7 +547,6 @@ export function useGameSync(viewMode: ViewMode): GameController {
     }
   }, []);
 
-  // Sync mute & volume controls to local Web Audio engine on mount & state updates
   useEffect(() => {
     soundEngine.setMuted(state.isMuted);
   }, [state.isMuted]);
@@ -385,10 +573,6 @@ export function useGameSync(viewMode: ViewMode): GameController {
     (target: AudioTarget): boolean => {
       if (viewMode === 'tv') return target === 'tv';
       if (viewMode === 'host') return target === 'host';
-      // In All-in-One mode (/):
-      // - If target is 'tv', yield only if a dedicated ?view=tv peer is active.
-      //   (When only / + ?view=host are open, / IS the TV display and plays TV audio!)
-      // - If target is 'host', yield if a dedicated ?view=host peer is active.
       const now = Date.now();
       if (target === 'tv' && dedicatedTvLastSeenRef.current > now - PEER_TIMEOUT_MS) {
         return false;
@@ -442,13 +626,21 @@ export function useGameSync(viewMode: ViewMode): GameController {
           strikeOverlay: null,
           banner: null,
           stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
+          fastMoney: { ...prev.fastMoney, timerActive: false },
         };
         undoStackRef.current = [...undoStackRef.current.slice(-(MAX_UNDO - 1)), snapshot];
         setUndoCount(undoStackRef.current.length);
       }
 
+      const normalizedMode = sanitizeQuestionDisplayMode(
+        nextRaw.questionDisplayMode,
+        nextRaw.questionVisible
+      );
+
       const next: GameState = {
         ...nextRaw,
+        questionDisplayMode: normalizedMode,
+        questionVisible: normalizedMode !== 'off',
         lastUpdated: Date.now(),
       };
       stateRef.current = next;
@@ -514,17 +706,21 @@ export function useGameSync(viewMode: ViewMode): GameController {
     };
   }, [state.banner]);
 
-  // Optional 4s Question Auto-Hide timer (managed by controlling tab)
+  // Optional 4s Auto-Hide for Full Question Card (collapses 'full' -> 'strip' or 'off'; Top Strip stays pinned!)
   useEffect(() => {
     if (questionTimerRef.current !== null) {
       window.clearTimeout(questionTimerRef.current);
       questionTimerRef.current = null;
     }
-    if (!state.questionVisible || !state.questionAutoHide) return;
+    if (state.questionDisplayMode !== 'full' || !state.questionAutoHide) return;
     if (isPureTvDisplay) return;
 
     questionTimerRef.current = window.setTimeout(() => {
-      commitState((prev) => (prev.questionVisible ? { ...prev, questionVisible: false } : prev));
+      commitState((prev) =>
+        prev.questionDisplayMode === 'full'
+          ? { ...prev, questionDisplayMode: 'strip', questionVisible: true }
+          : prev
+      );
     }, 4000);
 
     return () => {
@@ -533,17 +729,16 @@ export function useGameSync(viewMode: ViewMode): GameController {
         questionTimerRef.current = null;
       }
     };
-  }, [state.questionVisible, state.questionAutoHide, isPureTvDisplay, commitState]);
+  }, [state.questionDisplayMode, state.questionAutoHide, isPureTvDisplay, commitState]);
 
-  // Cleanup steal timers on unmount
+  // Cleanup all timers on unmount
   useEffect(() => {
     return () => {
-      clearStealStingTimer();
-      clearStealCountdown();
+      clearAllRoundTimers();
     };
-  }, [clearStealCountdown, clearStealStingTimer]);
+  }, [clearAllRoundTimers]);
 
-  // Helper to update derived peer connectivity & TV audio telemetry
+  // Helper to update derived peer connectivity & TV audio/music telemetry
   const refreshPeerStatus = useCallback(() => {
     const now = Date.now();
     const dedicatedTvAlive = now - dedicatedTvLastSeenRef.current < PEER_TIMEOUT_MS;
@@ -556,36 +751,74 @@ export function useGameSync(viewMode: ViewMode): GameController {
 
     if (dedicatedTvAlive) {
       setTvAudioUnlocked(dedicatedTvUnlockedRef.current);
+      setTvMusicPlaying(dedicatedTvMusicPlayingRef.current);
+      setTvCurrentMusicId(dedicatedTvMusicIdRef.current);
     } else if (viewMode === 'host' && stageAllAlive) {
       setTvAudioUnlocked(stageAllUnlockedRef.current);
+      setTvMusicPlaying(stageAllMusicPlayingRef.current);
+      setTvCurrentMusicId(stageAllMusicIdRef.current);
     } else if (viewMode === 'tv' || viewMode === 'all') {
       setTvAudioUnlocked(soundEngine.isUnlocked());
+      setTvMusicPlaying(soundEngine.isMusicPlaying());
+      setTvCurrentMusicId(soundEngine.getCurrentMusicId());
     } else {
       setTvAudioUnlocked(false);
+      setTvMusicPlaying(false);
+      setTvCurrentMusicId(null);
     }
   }, [viewMode]);
 
-  // Keep tvAudioUnlocked synced with local unlock when we ARE the TV display
+  // Keep TV telemetry synced with local audio engine when we ARE the TV display
   useEffect(() => {
     if (viewMode === 'tv' || viewMode === 'all') {
       setTvAudioUnlocked(localAudioUnlocked);
+      setTvMusicPlaying(isMusicPlaying);
+      setTvCurrentMusicId(currentMusicId);
     }
-  }, [localAudioUnlocked, viewMode]);
+  }, [localAudioUnlocked, isMusicPlaying, currentMusicId, viewMode]);
 
   // BroadcastChannel + localStorage fallback synchronization + peer heartbeats
   useEffect(() => {
-    const recordPeerPresence = (peerMode: ViewMode, audioUnlocked: boolean) => {
+    const recordPeerPresence = (
+      peerMode: ViewMode,
+      audioUnlocked: boolean,
+      musicPlaying?: boolean,
+      musicId?: SoundId | null
+    ) => {
       const now = Date.now();
       if (peerMode === 'tv') {
         dedicatedTvLastSeenRef.current = now;
         dedicatedTvUnlockedRef.current = audioUnlocked;
+        if (typeof musicPlaying === 'boolean') dedicatedTvMusicPlayingRef.current = musicPlaying;
+        if (musicId !== undefined) dedicatedTvMusicIdRef.current = musicId;
       } else if (peerMode === 'all') {
         stageAllLastSeenRef.current = now;
         stageAllUnlockedRef.current = audioUnlocked;
+        if (typeof musicPlaying === 'boolean') stageAllMusicPlayingRef.current = musicPlaying;
+        if (musicId !== undefined) stageAllMusicIdRef.current = musicId;
       } else if (peerMode === 'host') {
         hostLastSeenRef.current = now;
       }
       refreshPeerStatus();
+    };
+
+    const normalizeIncomingState = (incoming: GameState): GameState => {
+      const mode = sanitizeQuestionDisplayMode(
+        incoming.questionDisplayMode,
+        incoming.questionVisible
+      );
+      return {
+        ...incoming,
+        questionDisplayMode: mode,
+        questionVisible: mode !== 'off',
+        fastMoney: incoming.fastMoney
+          ? {
+              ...sanitizeFastMoneyState(incoming.fastMoney),
+              // Keep live timerActive & duplicateFlashId from active broadcast
+              timerActive: Boolean(incoming.fastMoney.timerActive),
+            }
+          : createInitialFastMoneyState(),
+      };
     };
 
     const handleSyncMessage = (msg: SyncMessage) => {
@@ -593,9 +826,10 @@ export function useGameSync(viewMode: ViewMode): GameController {
 
       if (msg.type === 'STATE_UPDATE') {
         if (msg.state.lastUpdated >= stateRef.current.lastUpdated) {
-          stateRef.current = msg.state;
-          applyAudioParams(msg.state);
-          setState(msg.state);
+          const normalized = normalizeIncomingState(msg.state);
+          stateRef.current = normalized;
+          applyAudioParams(normalized);
+          setState(normalized);
         }
         return;
       }
@@ -609,25 +843,18 @@ export function useGameSync(viewMode: ViewMode): GameController {
       }
 
       if (msg.type === 'REQUEST_STATE') {
-        recordPeerPresence(msg.viewMode, msg.audioUnlocked);
+        recordPeerPresence(msg.viewMode, msg.audioUnlocked, msg.musicPlaying, msg.currentMusicId);
         broadcastMessage({
           type: 'STATE_UPDATE',
           senderId: senderIdRef.current,
           state: stateRef.current,
         });
-        // Reply immediately with our own heartbeat so the newcomer sees our presence & audio state right away
-        broadcastMessage({
-          type: 'PEER_HEARTBEAT',
-          senderId: senderIdRef.current,
-          viewMode,
-          audioUnlocked: soundEngine.isUnlocked(),
-          timestamp: Date.now(),
-        });
+        broadcastHeartbeatNow();
         return;
       }
 
       if (msg.type === 'PEER_HEARTBEAT') {
-        recordPeerPresence(msg.viewMode, msg.audioUnlocked);
+        recordPeerPresence(msg.viewMode, msg.audioUnlocked, msg.musicPlaying, msg.currentMusicId);
       }
     };
 
@@ -643,6 +870,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
         senderId: senderIdRef.current,
         viewMode,
         audioUnlocked: soundEngine.isUnlocked(),
+        musicPlaying: soundEngine.isMusicPlaying(),
+        currentMusicId: soundEngine.getCurrentMusicId(),
       } satisfies SyncMessage);
     }
 
@@ -652,9 +881,10 @@ export function useGameSync(viewMode: ViewMode): GameController {
         try {
           const parsed = JSON.parse(event.newValue) as GameState;
           if (parsed.lastUpdated >= stateRef.current.lastUpdated) {
-            stateRef.current = parsed;
-            applyAudioParams(parsed);
-            setState(parsed);
+            const normalized = normalizeIncomingState(parsed);
+            stateRef.current = normalized;
+            applyAudioParams(normalized);
+            setState(normalized);
           }
         } catch {
           // Ignore malformed storage payload
@@ -671,13 +901,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
     window.addEventListener('storage', handleStorage);
 
     const heartbeatInterval = window.setInterval(() => {
-      broadcastMessage({
-        type: 'PEER_HEARTBEAT',
-        senderId: senderIdRef.current,
-        viewMode,
-        audioUnlocked: soundEngine.isUnlocked(),
-        timestamp: Date.now(),
-      });
+      broadcastHeartbeatNow();
       refreshPeerStatus();
     }, HEARTBEAT_INTERVAL_MS);
 
@@ -691,6 +915,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
     };
   }, [
     applyAudioParams,
+    broadcastHeartbeatNow,
     broadcastMessage,
     executeSoundLocally,
     recordSoundEventId,
@@ -715,7 +940,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
     }
   }, [shouldPlayLocally]);
 
-  // ---- Actions ----
+  // ---- Regular Game Actions ----
 
   const stopStealTimer = useCallback(() => {
     clearStealCountdown();
@@ -735,14 +960,19 @@ export function useGameSync(viewMode: ViewMode): GameController {
       clearStealCountdown();
       emitSound('uiClick');
 
+      const endsAt = Date.now() + duration * 1000;
+      let lastRemaining = duration;
+
       commitState((prev) => ({
         ...prev,
         stealTimer: { active: true, secondsLeft: duration, duration },
       }));
 
-      let remaining = duration;
       stealCountdownRef.current = window.setInterval(() => {
-        remaining -= 1;
+        const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+        if (remaining === lastRemaining) return;
+        lastRemaining = remaining;
+
         if (remaining <= 0) {
           clearStealCountdown();
           emitSound('timerBuzzer');
@@ -759,14 +989,13 @@ export function useGameSync(viewMode: ViewMode): GameController {
           ...prev,
           stealTimer: { active: true, secondsLeft: remaining, duration },
         }));
-      }, 1000);
+      }, 200);
     },
     [clearStealCountdown, commitState, emitSound]
   );
 
   const startGame = useCallback(() => {
-    clearStealStingTimer();
-    clearStealCountdown();
+    clearAllRoundTimers();
     emitSound('STOP_MUSIC', { fadeMs: 350 });
     emitSound('startGame');
     commitState(
@@ -781,18 +1010,21 @@ export function useGameSync(viewMode: ViewMode): GameController {
         strikes: 0,
         strikeOverlay: null,
         banner: null,
+        questionDisplayMode: 'off',
         questionVisible: false,
         roundAwardedTo: null,
         lastAwardedPoints: 0,
         intermission: false,
         stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
+        fastMoney: { ...prev.fastMoney, timerActive: false },
         roundVisitKey: prev.roundVisitKey + 1,
       }),
       { recordUndo: true }
     );
-  }, [clearStealCountdown, clearStealStingTimer, commitState, emitSound]);
+  }, [clearAllRoundTimers, commitState, emitSound]);
 
   const resumeGame = useCallback(() => {
+    clearFastMoneyCountdown();
     emitSound('STOP_MUSIC', { fadeMs: 350 });
     emitSound('uiClick');
     commitState(
@@ -800,10 +1032,11 @@ export function useGameSync(viewMode: ViewMode): GameController {
         ...prev,
         screen: 'round',
         intermission: false,
+        fastMoney: { ...prev.fastMoney, timerActive: false },
       }),
       { recordUndo: true }
     );
-  }, [commitState, emitSound]);
+  }, [clearFastMoneyCountdown, commitState, emitSound]);
 
   const revealTile = useCallback(
     (index: number) => {
@@ -822,14 +1055,19 @@ export function useGameSync(viewMode: ViewMode): GameController {
       const willClearBoard = nextRevealedCount >= round.answers.length;
 
       if (isPostAward) {
-        emitSound('correctDing');
+        emitSound('tileFlip');
       } else {
         emitSound(index === 0 ? 'topAnswerDing' : 'correctDing');
       }
 
       if (willClearBoard && !isPostAward) {
-        window.setTimeout(() => {
-          emitSound('boardClearFanfare');
+        clearBoardClearTimer();
+        boardClearTimerRef.current = window.setTimeout(() => {
+          boardClearTimerRef.current = null;
+          const latest = stateRef.current;
+          if (latest.screen === 'round' && latest.roundAwardedTo === null) {
+            emitSound('boardClearFanfare');
+          }
         }, 260);
       }
 
@@ -837,10 +1075,16 @@ export function useGameSync(viewMode: ViewMode): GameController {
         (prev) => {
           if (prev.revealedIndices.includes(index)) return prev;
           const nextRevealed = [...prev.revealedIndices, index];
+          // Auto-collapse Full Question Card -> Top Strip so flipped tiles are never obscured!
+          const nextQuestionMode: QuestionDisplayMode =
+            prev.questionDisplayMode === 'full' ? 'strip' : prev.questionDisplayMode;
+
           if (prev.roundAwardedTo !== null) {
             return {
               ...prev,
               revealedIndices: nextRevealed,
+              questionDisplayMode: nextQuestionMode,
+              questionVisible: nextQuestionMode !== 'off',
             };
           }
           const nextScored = [...prev.scoredIndices, index];
@@ -854,13 +1098,15 @@ export function useGameSync(viewMode: ViewMode): GameController {
             revealedIndices: nextRevealed,
             scoredIndices: nextScored,
             roundPot: nextPot,
+            questionDisplayMode: nextQuestionMode,
+            questionVisible: nextQuestionMode !== 'off',
             banner: clearedBanner,
           };
         },
         { recordUndo: true }
       );
     },
-    [commitState, emitSound]
+    [clearBoardClearTimer, commitState, emitSound]
   );
 
   const unrevealTile = useCallback(
@@ -873,6 +1119,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
       const round = rounds[curr.roundIndex];
       if (!round) return;
 
+      clearBoardClearTimer();
       emitSound('uiClick');
       commitState(
         (prev) => {
@@ -898,7 +1145,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
         { recordUndo: true }
       );
     },
-    [commitState, emitSound]
+    [clearBoardClearTimer, commitState, emitSound]
   );
 
   const revealAllAnswers = useCallback(() => {
@@ -914,11 +1161,16 @@ export function useGameSync(viewMode: ViewMode): GameController {
 
     emitSound('revealAll');
     commitState(
-      (prev) => ({
-        ...prev,
-        revealedIndices: Array.from(new Set([...prev.revealedIndices, ...remaining])),
-        questionVisible: false,
-      }),
+      (prev) => {
+        const nextMode: QuestionDisplayMode =
+          prev.questionDisplayMode === 'full' ? 'strip' : prev.questionDisplayMode;
+        return {
+          ...prev,
+          revealedIndices: Array.from(new Set([...prev.revealedIndices, ...remaining])),
+          questionDisplayMode: nextMode,
+          questionVisible: nextMode !== 'off',
+        };
+      },
       { recordUndo: true }
     );
   }, [commitState, emitSound]);
@@ -1022,9 +1274,11 @@ export function useGameSync(viewMode: ViewMode): GameController {
   const awardRound = useCallback(
     (team: 1 | 2) => {
       const curr = stateRef.current;
-      if (curr.screen !== 'round' || curr.roundAwardedTo !== null) return;
+      // 0-Pt Award Guard: ignore accidental clicks when roundPot is 0
+      if (curr.screen !== 'round' || curr.roundAwardedTo !== null || curr.roundPot <= 0) return;
 
       clearStealStingTimer();
+      clearBoardClearTimer();
       clearStealCountdown();
       emitSound('roundWinFanfare');
 
@@ -1034,7 +1288,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
 
       commitState(
         (prev) => {
-          if (prev.roundAwardedTo !== null) return prev;
+          if (prev.roundAwardedTo !== null || prev.roundPot <= 0) return prev;
           const nextPlayed =
             round && !prev.playedRounds.includes(round.id)
               ? [...prev.playedRounds, round.id]
@@ -1048,7 +1302,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
             roundAwardedTo: team,
             lastAwardedPoints: prev.roundPot,
             playedRounds: nextPlayed,
-            questionVisible: false,
+            questionDisplayMode: prev.questionDisplayMode === 'full' ? 'strip' : prev.questionDisplayMode,
+            questionVisible: prev.questionDisplayMode !== 'off',
             stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
             banner: makeBanner(
               'award',
@@ -1061,7 +1316,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
         { recordUndo: true }
       );
     },
-    [clearStealCountdown, clearStealStingTimer, commitState, emitSound]
+    [clearBoardClearTimer, clearStealCountdown, clearStealStingTimer, commitState, emitSound]
   );
 
   const setActiveTeam = useCallback(
@@ -1072,11 +1327,43 @@ export function useGameSync(viewMode: ViewMode): GameController {
     [commitState, emitSound]
   );
 
+  const setQuestionDisplayMode = useCallback(
+    (mode: QuestionDisplayMode) => {
+      if (stateRef.current.screen !== 'round') return;
+      commitState((prev) =>
+        prev.questionDisplayMode === mode
+          ? prev
+          : { ...prev, questionDisplayMode: mode, questionVisible: mode !== 'off' }
+      );
+    },
+    [commitState]
+  );
+
+  const cycleQuestionDisplay = useCallback(() => {
+    if (stateRef.current.screen !== 'round') return;
+    commitState((prev) => {
+      const nextMode: QuestionDisplayMode =
+        prev.questionDisplayMode === 'off'
+          ? 'strip'
+          : prev.questionDisplayMode === 'strip'
+            ? 'full'
+            : 'off';
+      return {
+        ...prev,
+        questionDisplayMode: nextMode,
+        questionVisible: nextMode !== 'off',
+      };
+    });
+  }, [commitState]);
+
   const setQuestionVisible = useCallback(
     (visible: boolean) => {
       if (stateRef.current.screen !== 'round') return;
+      const targetMode: QuestionDisplayMode = visible ? 'strip' : 'off';
       commitState((prev) =>
-        prev.questionVisible === visible ? prev : { ...prev, questionVisible: visible }
+        prev.questionDisplayMode === targetMode
+          ? prev
+          : { ...prev, questionDisplayMode: targetMode, questionVisible: visible }
       );
     },
     [commitState]
@@ -1085,13 +1372,13 @@ export function useGameSync(viewMode: ViewMode): GameController {
   const toggleQuestion = useCallback(
     (force?: boolean) => {
       if (stateRef.current.screen !== 'round') return;
-      commitState((prev) => {
-        const nextVisible = typeof force === 'boolean' ? force : !prev.questionVisible;
-        if (nextVisible === prev.questionVisible) return prev;
-        return { ...prev, questionVisible: nextVisible };
-      });
+      if (typeof force === 'boolean') {
+        setQuestionVisible(force);
+        return;
+      }
+      cycleQuestionDisplay();
     },
-    [commitState]
+    [cycleQuestionDisplay, setQuestionVisible]
   );
 
   const setQuestionAutoHide = useCallback(
@@ -1102,28 +1389,28 @@ export function useGameSync(viewMode: ViewMode): GameController {
   );
 
   const goToFinale = useCallback(() => {
-    clearStealStingTimer();
-    clearStealCountdown();
+    clearAllRoundTimers();
     emitSound('finaleFanfare');
     commitState(
       (prev) => ({
         ...prev,
         screen: 'finale',
         intermission: false,
+        questionDisplayMode: 'off',
         questionVisible: false,
         strikeOverlay: null,
         banner: null,
         stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
+        fastMoney: { ...prev.fastMoney, timerActive: false },
       }),
       { recordUndo: true }
     );
-  }, [clearStealCountdown, clearStealStingTimer, commitState, emitSound]);
+  }, [clearAllRoundTimers, commitState, emitSound]);
 
   const nextRound = useCallback(() => {
     const curr = stateRef.current;
     if (curr.screen !== 'round') return;
-    clearStealStingTimer();
-    clearStealCountdown();
+    clearAllRoundTimers();
 
     const total = ROUNDS.length + curr.customRounds.length;
     if (curr.roundIndex >= total - 1) {
@@ -1143,6 +1430,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
         strikes: 0,
         strikeOverlay: null,
         banner: null,
+        questionDisplayMode: 'off',
         questionVisible: false,
         roundAwardedTo: null,
         lastAwardedPoints: 0,
@@ -1151,13 +1439,12 @@ export function useGameSync(viewMode: ViewMode): GameController {
       }),
       { recordUndo: true }
     );
-  }, [clearStealCountdown, clearStealStingTimer, commitState, emitSound, goToFinale]);
+  }, [clearAllRoundTimers, commitState, emitSound, goToFinale]);
 
   const prevRound = useCallback(() => {
     const curr = stateRef.current;
     if (curr.screen !== 'round' || curr.roundIndex <= 0) return;
-    clearStealStingTimer();
-    clearStealCountdown();
+    clearAllRoundTimers();
     emitSound('uiClick');
     commitState(
       (prev) => ({
@@ -1170,6 +1457,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
         strikes: 0,
         strikeOverlay: null,
         banner: null,
+        questionDisplayMode: 'off',
         questionVisible: false,
         roundAwardedTo: null,
         lastAwardedPoints: 0,
@@ -1178,13 +1466,12 @@ export function useGameSync(viewMode: ViewMode): GameController {
       }),
       { recordUndo: true }
     );
-  }, [clearStealCountdown, clearStealStingTimer, commitState, emitSound]);
+  }, [clearAllRoundTimers, commitState, emitSound]);
 
   const skipRound = useCallback(() => {
     const curr = stateRef.current;
     if (curr.screen !== 'round') return;
-    clearStealStingTimer();
-    clearStealCountdown();
+    clearAllRoundTimers();
     emitSound('skipWhoosh');
 
     const total = ROUNDS.length + curr.customRounds.length;
@@ -1196,6 +1483,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
           screen: 'finale',
           intermission: false,
           roundPot: 0,
+          questionDisplayMode: 'off',
           questionVisible: false,
           strikeOverlay: null,
           banner: null,
@@ -1217,6 +1505,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
         strikes: 0,
         strikeOverlay: null,
         banner: null,
+        questionDisplayMode: 'off',
         questionVisible: false,
         roundAwardedTo: null,
         lastAwardedPoints: 0,
@@ -1225,15 +1514,14 @@ export function useGameSync(viewMode: ViewMode): GameController {
       }),
       { recordUndo: true }
     );
-  }, [clearStealCountdown, clearStealStingTimer, commitState, emitSound]);
+  }, [clearAllRoundTimers, commitState, emitSound]);
 
   const jumpToRound = useCallback(
     (index: number) => {
       const curr = stateRef.current;
       const total = ROUNDS.length + curr.customRounds.length;
       const clamped = Math.max(0, Math.min(total - 1, index));
-      clearStealStingTimer();
-      clearStealCountdown();
+      clearAllRoundTimers();
       emitSound('STOP_MUSIC', { fadeMs: 350 });
       emitSound('uiClick');
       commitState(
@@ -1248,41 +1536,79 @@ export function useGameSync(viewMode: ViewMode): GameController {
           strikes: 0,
           strikeOverlay: null,
           banner: null,
+          questionDisplayMode: 'off',
           questionVisible: false,
           roundAwardedTo: null,
           lastAwardedPoints: 0,
           intermission: false,
           stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
+          fastMoney: { ...prev.fastMoney, timerActive: false },
           roundVisitKey: prev.roundVisitKey + 1,
         }),
         { recordUndo: true }
       );
     },
-    [clearStealCountdown, clearStealStingTimer, commitState, emitSound]
+    [clearAllRoundTimers, commitState, emitSound]
   );
 
-  const jumpToRandomUnplayed = useCallback(() => {
+  const jumpToRandomUnplayed = useCallback(
+    (category?: RoundCategory | 'all') => {
+      const curr = stateRef.current;
+      const rounds = [...ROUNDS, ...curr.customRounds];
+      const indexed = rounds.map((r, idx) => ({ round: r, idx }));
+      const categoryScoped =
+        category && category !== 'all'
+          ? indexed.filter(({ round }) => round.category === category)
+          : indexed;
+      const basePool = categoryScoped.length > 0 ? categoryScoped : indexed;
+
+      const unplayedIndices = basePool
+        .filter(
+          ({ round, idx }) =>
+            !curr.playedRounds.includes(round.id) &&
+            (curr.screen !== 'round' || idx !== curr.roundIndex)
+        )
+        .map(({ idx }) => idx);
+
+      const fallbackIndices = basePool
+        .filter(({ idx }) => curr.screen !== 'round' || idx !== curr.roundIndex)
+        .map(({ idx }) => idx);
+
+      const pool =
+        unplayedIndices.length > 0
+          ? unplayedIndices
+          : fallbackIndices.length > 0
+            ? fallbackIndices
+            : basePool.map(({ idx }) => idx);
+
+      if (pool.length === 0) return;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      jumpToRound(picked);
+    },
+    [jumpToRound]
+  );
+
+  const jumpToNextUnplayed = useCallback(() => {
     const curr = stateRef.current;
     const rounds = [...ROUNDS, ...curr.customRounds];
-    const unplayedIndices = rounds
-      .map((r, idx) => ({ id: r.id, idx }))
-      .filter(({ id, idx }) => !curr.playedRounds.includes(id) && (curr.screen !== 'round' || idx !== curr.roundIndex))
-      .map(({ idx }) => idx);
+    const total = rounds.length;
+    if (total === 0) return;
 
-    const pool =
-      unplayedIndices.length > 0
-        ? unplayedIndices
-        : rounds.map((_, idx) => idx).filter((idx) => curr.screen !== 'round' || idx !== curr.roundIndex);
-
-    if (pool.length === 0) return;
-    const picked = pool[Math.floor(Math.random() * pool.length)];
-    jumpToRound(picked);
+    const playedSet = new Set(curr.playedRounds);
+    for (let offset = 1; offset <= total; offset++) {
+      const idx = (curr.roundIndex + offset) % total;
+      if (!playedSet.has(rounds[idx].id)) {
+        jumpToRound(idx);
+        return;
+      }
+    }
+    // If all rounds are played, advance sequentially (or wrap)
+    jumpToRound((curr.roundIndex + 1) % total);
   }, [jumpToRound]);
 
   const restartRound = useCallback(() => {
     if (stateRef.current.screen !== 'round') return;
-    clearStealStingTimer();
-    clearStealCountdown();
+    clearAllRoundTimers();
     emitSound('uiClick');
     commitState(
       (prev) => ({
@@ -1294,6 +1620,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
         strikes: 0,
         strikeOverlay: null,
         banner: null,
+        questionDisplayMode: 'off',
         questionVisible: false,
         roundAwardedTo: null,
         lastAwardedPoints: 0,
@@ -1302,7 +1629,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
       }),
       { recordUndo: true }
     );
-  }, [clearStealCountdown, clearStealStingTimer, commitState, emitSound]);
+  }, [clearAllRoundTimers, commitState, emitSound]);
 
   const resetScoresOnly = useCallback(() => {
     emitSound('resetChimes');
@@ -1320,8 +1647,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
   }, [commitState, emitSound]);
 
   const resetToHome = useCallback(() => {
-    clearStealStingTimer();
-    clearStealCountdown();
+    clearAllRoundTimers();
     undoStackRef.current = [];
     setUndoCount(0);
     emitSound('themeFull');
@@ -1336,25 +1662,26 @@ export function useGameSync(viewMode: ViewMode): GameController {
       questionAutoHide: prev.questionAutoHide,
       roundVisitKey: prev.roundVisitKey + 1,
     }));
-  }, [clearStealCountdown, clearStealStingTimer, commitState, emitSound]);
+  }, [clearAllRoundTimers, commitState, emitSound]);
 
   const goToTitle = useCallback(() => {
-    clearStealStingTimer();
-    clearStealCountdown();
+    clearAllRoundTimers();
     emitSound('themeFull');
     commitState(
       (prev) => ({
         ...prev,
         screen: 'title',
         intermission: false,
+        questionDisplayMode: 'off',
         questionVisible: false,
         strikeOverlay: null,
         banner: null,
         stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
+        fastMoney: { ...prev.fastMoney, timerActive: false },
       }),
       { recordUndo: true }
     );
-  }, [clearStealCountdown, clearStealStingTimer, commitState, emitSound]);
+  }, [clearAllRoundTimers, commitState, emitSound]);
 
   const toggleIntermission = useCallback(
     (force?: boolean) => {
@@ -1364,7 +1691,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
 
       if (nextVal) {
         emitSound('themeFull');
-      } else if (curr.screen === 'round') {
+      } else if (curr.screen === 'round' || curr.screen === 'fast-money') {
         emitSound('STOP_MUSIC', { fadeMs: 450 });
       }
 
@@ -1466,7 +1793,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
   );
 
   const addCustomRound = useCallback(
-    (input: CustomRoundInput) => {
+    (input: CustomRoundInput, jumpNow = false) => {
       const curr = stateRef.current;
       const existing = [...ROUNDS, ...curr.customRounds];
       const nextId = existing.reduce((max, r) => Math.max(max, r.id), ROUNDS.length) + 1;
@@ -1480,6 +1807,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
       const newRound: RoundData = {
         id: nextId,
         slideNumber: 0,
+        category: input.category ?? 'party-celebrations',
         question: input.question.trim(),
         answers: normalizedAnswers,
         totalPoints,
@@ -1487,13 +1815,48 @@ export function useGameSync(viewMode: ViewMode): GameController {
 
       const nextCustom = [...curr.customRounds, newRound];
       saveCustomRounds(nextCustom);
+
+      if (jumpNow) {
+        clearAllRoundTimers();
+        emitSound('STOP_MUSIC', { fadeMs: 350 });
+        emitSound('uiClick');
+        commitState(
+          (prev) => {
+            const newIndex = ROUNDS.length + prev.customRounds.length;
+            return {
+              ...prev,
+              customRounds: nextCustom,
+              screen: 'round',
+              roundIndex: newIndex,
+              activeTeam: null,
+              revealedIndices: [],
+              scoredIndices: [],
+              roundPot: 0,
+              strikes: 0,
+              strikeOverlay: null,
+              banner: null,
+              questionDisplayMode: 'off',
+              questionVisible: false,
+              roundAwardedTo: null,
+              lastAwardedPoints: 0,
+              intermission: false,
+              stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
+              fastMoney: { ...prev.fastMoney, timerActive: false },
+              roundVisitKey: prev.roundVisitKey + 1,
+            };
+          },
+          { recordUndo: true }
+        );
+        return;
+      }
+
       emitSound('uiClick');
       commitState((prev) => ({
         ...prev,
         customRounds: nextCustom,
       }));
     },
-    [commitState, emitSound]
+    [clearAllRoundTimers, commitState, emitSound]
   );
 
   const deleteCustomRound = useCallback(
@@ -1520,19 +1883,363 @@ export function useGameSync(viewMode: ViewMode): GameController {
   const undo = useCallback(() => {
     const stack = undoStackRef.current;
     if (stack.length === 0) return;
-    clearStealStingTimer();
-    clearStealCountdown();
+    clearAllRoundTimers();
     const previous = stack[stack.length - 1];
     undoStackRef.current = stack.slice(0, -1);
     setUndoCount(undoStackRef.current.length);
     emitSound('uiClick');
-    commitState(() => ({
-      ...previous,
-      strikeOverlay: null,
-      banner: null,
-      stealTimer: { active: false, secondsLeft: 0, duration: previous.stealTimer.duration },
+    commitState((current) => {
+      // Always preserve current customRounds so undo never wipes newly authored rounds!
+      const preservedCustomRounds = current.customRounds;
+      const maxIndex = Math.max(0, ROUNDS.length + preservedCustomRounds.length - 1);
+      return {
+        ...previous,
+        customRounds: preservedCustomRounds,
+        roundIndex: Math.max(0, Math.min(maxIndex, previous.roundIndex)),
+        strikeOverlay: null,
+        banner: null,
+        stealTimer: { active: false, secondsLeft: 0, duration: previous.stealTimer.duration },
+        fastMoney: { ...previous.fastMoney, timerActive: false },
+      };
+    });
+  }, [clearAllRoundTimers, commitState, emitSound]);
+
+  // ---- Fast Money Bonus Round Actions ----
+
+  const openFastMoney = useCallback(
+    (setIndex?: number) => {
+      clearAllRoundTimers();
+      emitSound('STOP_MUSIC', { fadeMs: 350 });
+      emitSound('startGame');
+      commitState(
+        (prev) => ({
+          ...prev,
+          screen: 'fast-money',
+          intermission: false,
+          questionDisplayMode: 'off',
+          questionVisible: false,
+          strikeOverlay: null,
+          banner: null,
+          stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
+          fastMoney:
+            typeof setIndex === 'number'
+              ? createInitialFastMoneyState(
+                  setIndex,
+                  prev.fastMoney.player1Name,
+                  prev.fastMoney.player2Name
+                )
+              : { ...prev.fastMoney, timerActive: false },
+        }),
+        { recordUndo: true }
+      );
+    },
+    [clearAllRoundTimers, commitState, emitSound]
+  );
+
+  const selectFastMoneySet = useCallback(
+    (setIndex: number) => {
+      clearFastMoneyCountdown();
+      emitSound('uiClick');
+      commitState(
+        (prev) => ({
+          ...prev,
+          fastMoney: createInitialFastMoneyState(
+            setIndex,
+            prev.fastMoney.player1Name,
+            prev.fastMoney.player2Name
+          ),
+        }),
+        { recordUndo: true }
+      );
+    },
+    [clearFastMoneyCountdown, commitState, emitSound]
+  );
+
+  const resetFastMoney = useCallback(() => {
+    clearFastMoneyCountdown();
+    emitSound('resetChimes');
+    commitState(
+      (prev) => ({
+        ...prev,
+        fastMoney: createInitialFastMoneyState(
+          prev.fastMoney.setIndex,
+          prev.fastMoney.player1Name,
+          prev.fastMoney.player2Name
+        ),
+      }),
+      { recordUndo: true }
+    );
+  }, [clearFastMoneyCountdown, commitState, emitSound]);
+
+  const setFastMoneyPlayer = useCallback(
+    (player: 1 | 2) => {
+      clearFastMoneyCountdown();
+      emitSound('uiClick');
+      const duration = player === 1 ? 20 : 25;
+      commitState((prev) => ({
+        ...prev,
+        fastMoney: {
+          ...prev.fastMoney,
+          activePlayer: player,
+          // Auto-hide Player 1 on TV when switching to Player 2 so P2 cannot peek!
+          hidePlayer1OnTv: player === 2 ? true : false,
+          timerActive: false,
+          timerDuration: duration,
+          timerSecondsLeft: duration,
+        },
+      }));
+    },
+    [clearFastMoneyCountdown, commitState, emitSound]
+  );
+
+  const setFastMoneyPlayerNames = useCallback(
+    (player1Name: string, player2Name: string) => {
+      commitState((prev) => ({
+        ...prev,
+        fastMoney: {
+          ...prev.fastMoney,
+          player1Name: player1Name.slice(0, 20),
+          player2Name: player2Name.slice(0, 20),
+        },
+      }));
+    },
+    [commitState]
+  );
+
+  const setFastMoneyHideP1 = useCallback(
+    (hide: boolean) => {
+      emitSound('uiClick');
+      commitState((prev) => ({
+        ...prev,
+        fastMoney: {
+          ...prev.fastMoney,
+          hidePlayer1OnTv: hide,
+        },
+      }));
+    },
+    [commitState, emitSound]
+  );
+
+  const setFastMoneyEntry = useCallback(
+    (player: 1 | 2, qIdx: number, answer: string, points: number | null) => {
+      if (qIdx < 0 || qIdx >= 5) return;
+      const cleanedAnswer = answer.slice(0, 32);
+      const cleanedPoints =
+        points === null || !Number.isFinite(points)
+          ? null
+          : Math.max(0, Math.min(100, Math.round(points)));
+
+      commitState((prev) => {
+        const key = player === 1 ? 'player1' : 'player2';
+        const nextList = prev.fastMoney[key].map((entry, idx) =>
+          idx === qIdx
+            ? {
+                ...entry,
+                answer: cleanedAnswer,
+                points: cleanedPoints,
+              }
+            : entry
+        );
+        const nextFm: FastMoneyState = {
+          ...prev.fastMoney,
+          [key]: nextList,
+        };
+        const total = calcFastMoneyRevealedTotal(nextFm);
+        return {
+          ...prev,
+          fastMoney: {
+            ...nextFm,
+            winCelebrated: nextFm.winCelebrated || total >= FAST_MONEY_WIN_TARGET,
+          },
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const revealFastMoneyCell = useCallback(
+    (player: 1 | 2, qIdx: number, field: 'answer' | 'points') => {
+      if (qIdx < 0 || qIdx >= 5) return;
+      const curr = stateRef.current;
+      if (curr.screen !== 'fast-money') return;
+
+      const key = player === 1 ? 'player1' : 'player2';
+      const entry = curr.fastMoney[key][qIdx];
+      if (!entry) return;
+      if (field === 'answer' && entry.answerRevealed) return;
+      if (field === 'points' && entry.pointsRevealed) return;
+
+      // Build preview next state to decide exact broadcast SFX cue
+      const resolvedPoints =
+        field === 'points' ? (entry.points === null ? 0 : entry.points) : entry.points;
+      const nextList = curr.fastMoney[key].map((item, idx) =>
+        idx === qIdx
+          ? {
+              ...item,
+              points: resolvedPoints,
+              answerRevealed: true,
+              pointsRevealed: field === 'points' ? true : item.pointsRevealed,
+            }
+          : item
+      );
+      const nextFmPreview: FastMoneyState = {
+        ...curr.fastMoney,
+        // Automatically unhide Player 1 when revealing Player 2 answers so both columns show side by side
+        hidePlayer1OnTv: player === 2 ? false : curr.fastMoney.hidePlayer1OnTv,
+        [key]: nextList,
+      };
+      const nextTotal = calcFastMoneyRevealedTotal(nextFmPreview);
+      const crossedWin = nextTotal >= FAST_MONEY_WIN_TARGET && !curr.fastMoney.winCelebrated;
+
+      if (field === 'answer') {
+        emitSound('tileFlip');
+      } else if (crossedWin) {
+        emitSound('fastMoneyWin');
+      } else if ((resolvedPoints ?? 0) > 0) {
+        emitSound('correctDing');
+      } else {
+        emitSound('fastMoneyZero');
+      }
+
+      commitState(
+        (prev) => {
+          const prevList = prev.fastMoney[key];
+          const updatedList = prevList.map((item, idx) =>
+            idx === qIdx
+              ? {
+                  ...item,
+                  points:
+                    field === 'points' ? (item.points === null ? 0 : item.points) : item.points,
+                  answerRevealed: true,
+                  pointsRevealed: field === 'points' ? true : item.pointsRevealed,
+                }
+              : item
+          );
+          const updatedFm: FastMoneyState = {
+            ...prev.fastMoney,
+            hidePlayer1OnTv: player === 2 ? false : prev.fastMoney.hidePlayer1OnTv,
+            [key]: updatedList,
+          };
+          const total = calcFastMoneyRevealedTotal(updatedFm);
+          return {
+            ...prev,
+            fastMoney: {
+              ...updatedFm,
+              winCelebrated: updatedFm.winCelebrated || total >= FAST_MONEY_WIN_TARGET,
+            },
+          };
+        },
+        { recordUndo: true }
+      );
+    },
+    [commitState, emitSound]
+  );
+
+  const revealNextFastMoneyStep = useCallback(() => {
+    const curr = stateRef.current;
+    if (curr.screen !== 'fast-money') return;
+    const fm = curr.fastMoney;
+
+    // Check active player first, then the other player if active player is fully revealed
+    const playerOrder: (1 | 2)[] = fm.activePlayer === 1 ? [1, 2] : [2, 1];
+    for (const player of playerOrder) {
+      const list = player === 1 ? fm.player1 : fm.player2;
+      for (let i = 0; i < 5; i++) {
+        const entry = list[i];
+        if (!entry) continue;
+        if (!entry.answerRevealed) {
+          revealFastMoneyCell(player, i, 'answer');
+          return;
+        }
+        if (!entry.pointsRevealed) {
+          revealFastMoneyCell(player, i, 'points');
+          return;
+        }
+      }
+    }
+  }, [revealFastMoneyCell]);
+
+  const triggerFastMoneyDuplicate = useCallback(() => {
+    if (stateRef.current.screen !== 'fast-money') return;
+    emitSound('fastMoneyDuplicate');
+    commitState((prev) => ({
+      ...prev,
+      fastMoney: {
+        ...prev.fastMoney,
+        duplicateFlashId: prev.fastMoney.duplicateFlashId + 1,
+      },
     }));
-  }, [clearStealCountdown, clearStealStingTimer, commitState, emitSound]);
+  }, [commitState, emitSound]);
+
+  const stopFastMoneyTimer = useCallback(() => {
+    clearFastMoneyCountdown();
+    commitState((prev) =>
+      prev.fastMoney.timerActive
+        ? {
+            ...prev,
+            fastMoney: {
+              ...prev.fastMoney,
+              timerActive: false,
+            },
+          }
+        : prev
+    );
+  }, [clearFastMoneyCountdown, commitState]);
+
+  const startFastMoneyTimer = useCallback(
+    (seconds?: number) => {
+      const curr = stateRef.current;
+      const defaultSecs = curr.fastMoney.activePlayer === 1 ? 20 : 25;
+      const duration = Math.max(5, Math.min(60, Math.round(seconds ?? defaultSecs)));
+      clearFastMoneyCountdown();
+      emitSound('uiClick');
+
+      const endsAt = Date.now() + duration * 1000;
+      let lastRemaining = duration;
+
+      commitState((prev) => ({
+        ...prev,
+        fastMoney: {
+          ...prev.fastMoney,
+          timerActive: true,
+          timerDuration: duration,
+          timerSecondsLeft: duration,
+        },
+      }));
+
+      fastMoneyCountdownRef.current = window.setInterval(() => {
+        const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+        if (remaining === lastRemaining) return;
+        lastRemaining = remaining;
+
+        if (remaining <= 0) {
+          clearFastMoneyCountdown();
+          emitSound('timerBuzzer');
+          commitState((prev) => ({
+            ...prev,
+            fastMoney: {
+              ...prev.fastMoney,
+              timerActive: false,
+              timerSecondsLeft: 0,
+            },
+          }));
+          return;
+        }
+        if (remaining <= 5) {
+          emitSound('timerTick');
+        }
+        commitState((prev) => ({
+          ...prev,
+          fastMoney: {
+            ...prev.fastMoney,
+            timerActive: true,
+            timerSecondsLeft: remaining,
+          },
+        }));
+      }, 200);
+    },
+    [clearFastMoneyCountdown, commitState, emitSound]
+  );
 
   // ---- Audio Actions ----
 
@@ -1607,6 +2314,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
     tvConnected,
     hostConnected,
     tvAudioUnlocked,
+    tvMusicPlaying,
+    tvCurrentMusicId,
     localAudioUnlocked,
     isPureTvDisplay,
     canUndo: undoCount > 0,
@@ -1626,6 +2335,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
     clearStrikes,
     awardRound,
     setActiveTeam,
+    setQuestionDisplayMode,
+    cycleQuestionDisplay,
     toggleQuestion,
     setQuestionVisible,
     setQuestionAutoHide,
@@ -1634,6 +2345,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
     skipRound,
     jumpToRound,
     jumpToRandomUnplayed,
+    jumpToNextUnplayed,
     restartRound,
     resetScoresOnly,
     resetToHome,
@@ -1650,6 +2362,19 @@ export function useGameSync(viewMode: ViewMode): GameController {
     addCustomRound,
     deleteCustomRound,
     undo,
+
+    openFastMoney,
+    selectFastMoneySet,
+    resetFastMoney,
+    setFastMoneyPlayer,
+    setFastMoneyPlayerNames,
+    setFastMoneyHideP1,
+    setFastMoneyEntry,
+    revealNextFastMoneyStep,
+    revealFastMoneyCell,
+    triggerFastMoneyDuplicate,
+    startFastMoneyTimer,
+    stopFastMoneyTimer,
 
     playSound,
     stopMusic,

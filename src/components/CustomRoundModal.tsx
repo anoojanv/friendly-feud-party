@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ROUND_CATEGORIES, type RoundCategory } from '../data/rounds';
 import type { GameController } from '../types/game';
 
 interface CustomRoundModalProps {
@@ -13,6 +14,7 @@ interface DraftAnswer {
 }
 
 const DEFAULT_POINTS = ['32', '22', '15', '11', '8', '5', '4', '3'];
+const DEFAULT_CATEGORY: RoundCategory = 'party-celebrations';
 
 function createEmptyAnswers(): DraftAnswer[] {
   return DEFAULT_POINTS.map((pts) => ({ text: '', points: pts }));
@@ -32,6 +34,7 @@ const SAMPLE_ANSWERS: DraftAnswer[] = [
 
 export function CustomRoundModal({ open, game, onClose }: CustomRoundModalProps) {
   const [question, setQuestion] = useState('');
+  const [category, setCategory] = useState<RoundCategory>(DEFAULT_CATEGORY);
   const [answers, setAnswers] = useState<DraftAnswer[]>(createEmptyAnswers);
   const [error, setError] = useState('');
 
@@ -47,7 +50,9 @@ export function CustomRoundModal({ open, game, onClose }: CustomRoundModalProps)
   const totalPoints = filledAnswers.reduce((sum, a) => sum + a.points, 0);
 
   const updateAnswer = (index: number, field: keyof DraftAnswer, value: string) => {
-    setAnswers((prev) => prev.map((row, idx) => (idx === index ? { ...row, [field]: value } : row)));
+    setAnswers((prev) =>
+      prev.map((row, idx) => (idx === index ? { ...row, [field]: value } : row))
+    );
     if (error) setError('');
   };
 
@@ -63,6 +68,7 @@ export function CustomRoundModal({ open, game, onClose }: CustomRoundModalProps)
 
   const handleLoadSample = () => {
     setQuestion(SAMPLE_QUESTION);
+    setCategory('party-celebrations');
     setAnswers(SAMPLE_ANSWERS.map((a) => ({ ...a })));
     setError('');
   };
@@ -86,20 +92,18 @@ export function CustomRoundModal({ open, game, onClose }: CustomRoundModalProps)
         points: a.points,
       }));
 
-    const nextIndex = game.allRounds.length;
-    game.addCustomRound({
-      question: trimmedQ,
-      answers: sorted,
-    });
-
-    if (jumpImmediately) {
-      // Jump to the newly appended round on next tick after state updates
-      window.setTimeout(() => {
-        game.jumpToRound(nextIndex);
-      }, 0);
-    }
+    // Atomic save + optional immediate jump (zero race condition / setTimeout)
+    game.addCustomRound(
+      {
+        category,
+        question: trimmedQ,
+        answers: sorted,
+      },
+      jumpImmediately
+    );
 
     setQuestion('');
+    setCategory(DEFAULT_CATEGORY);
     setAnswers(createEmptyAnswers());
     setError('');
     onClose();
@@ -151,6 +155,23 @@ export function CustomRoundModal({ open, game, onClose }: CustomRoundModalProps)
                 autoFocus
               />
             </label>
+
+            <label className="picker-field custom-category-field">
+              <span>Category</span>
+              <select
+                id="custom-round-category-select"
+                className="custom-category-select"
+                value={category}
+                onChange={(e) => setCategory(e.target.value as RoundCategory)}
+              >
+                {ROUND_CATEGORIES.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.emoji} {cat.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <button
               type="button"
               className="modal-btn modal-btn-ghost modal-btn-sm"
@@ -167,9 +188,7 @@ export function CustomRoundModal({ open, game, onClose }: CustomRoundModalProps)
               lowest)
             </span>
             <div className="custom-answers-meta">
-              <span
-                className={`custom-total-pill ${totalPoints === 100 ? 'is-exact' : ''}`}
-              >
+              <span className={`custom-total-pill ${totalPoints === 100 ? 'is-exact' : ''}`}>
                 Total: {totalPoints} pts
               </span>
               <button
