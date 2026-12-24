@@ -9,6 +9,16 @@ function normalizeAnswer(text: string): string {
   return text.trim().toUpperCase();
 }
 
+function answersMatchDuplicate(a: string, b: string): boolean {
+  const normA = normalizeAnswer(a);
+  const normB = normalizeAnswer(b);
+  if (!normA || !normB) return false;
+  if (normA === normB) return true;
+  const partsA = normA.split('/').map((s) => s.trim()).filter(Boolean);
+  const partsB = normB.split('/').map((s) => s.trim()).filter(Boolean);
+  return partsA.some((pa) => partsB.includes(pa));
+}
+
 export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
   const { state } = game;
   const fm = state.fastMoney;
@@ -37,12 +47,14 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
     for (let i = 0; i < 5; i++) {
       const e = list[i];
       if (!e.answerRevealed) {
-        nextRevealLabel = `Reveal P${p} Q${i + 1} Answer (Space)`;
+        const unhideSuffix = p === 2 && fm.hidePlayer1OnTv ? ' + Show P1' : '';
+        nextRevealLabel = `Reveal P${p} Q${i + 1} Answer${unhideSuffix} (Space)`;
         hasNextReveal = true;
         break;
       }
       if (!e.pointsRevealed) {
-        nextRevealLabel = `Reveal P${p} Q${i + 1} Points (Space)`;
+        const unhideSuffix = p === 2 && fm.hidePlayer1OnTv ? ' + Show P1' : '';
+        nextRevealLabel = `Reveal P${p} Q${i + 1} Points${unhideSuffix} (Space)`;
         hasNextReveal = true;
         break;
       }
@@ -51,6 +63,17 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
   }
 
   const defaultClockSecs = activePlayer === 1 ? 20 : 25;
+  const isClockPaused =
+    !fm.timerActive && fm.timerSecondsLeft > 0 && fm.timerSecondsLeft < defaultClockSecs;
+  const canResetClock = fm.timerActive || fm.timerSecondsLeft !== defaultClockSecs;
+
+  const clockButtonLabel = fm.timerActive
+    ? `⏸ Pause (${fm.timerSecondsLeft}s) (T)`
+    : isClockPaused
+      ? `▶ Resume (${fm.timerSecondsLeft}s) (T)`
+      : fm.timerSecondsLeft === 0
+        ? `⏱ Restart ${defaultClockSecs}s (T)`
+        : `⏱ Start ${defaultClockSecs}s Clock (T)`;
 
   return (
     <section className="fm-host-panel" aria-label="Fast Money Host Control Panel">
@@ -77,6 +100,7 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
               </button>
             ))}
             <button
+              id="fm-reset-set-btn"
               type="button"
               className="hc-btn hc-btn-ghost hc-btn-xs"
               onClick={game.resetFastMoney}
@@ -85,6 +109,7 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
               ↺ Reset
             </button>
             <button
+              id="fm-back-rounds-btn"
               type="button"
               className="hc-btn hc-btn-subtle hc-btn-xs"
               onClick={game.resumeGame}
@@ -122,6 +147,7 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
 
           <div className="fm-name-inputs">
             <input
+              id="fm-p1-name-input"
               type="text"
               className="fm-name-input"
               value={fm.player1Name}
@@ -132,6 +158,7 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
             />
             <span className="fm-name-sep">&amp;</span>
             <input
+              id="fm-p2-name-input"
               type="text"
               className="fm-name-input"
               value={fm.player2Name}
@@ -149,9 +176,13 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
               fm.hidePlayer1OnTv ? 'hc-btn-amber-solid' : 'hc-btn-ghost'
             }`}
             onClick={() => game.setFastMoneyHideP1(!fm.hidePlayer1OnTv)}
-            title="Mask Player 1 column on the TV while Player 2 answers"
+            title={
+              fm.hidePlayer1OnTv
+                ? 'Player 1 is masked on TV — click to reveal Player 1 column now'
+                : 'Mask Player 1 column & total score on the TV while Player 2 answers'
+            }
           >
-            {fm.hidePlayer1OnTv ? '🙈 P1 Hidden on TV' : '👁 Hide P1 on TV'}
+            {fm.hidePlayer1OnTv ? '🙈 P1 Hidden — Show' : '👁 Hide P1 on TV'}
           </button>
 
           <div className={`fm-score-pill ${isWinner ? 'is-winner' : ''}`} aria-live="polite">
@@ -165,25 +196,38 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
 
         {/* BIG PANIC-FREE BROADCAST ACTION BAR */}
         <div className="fm-action-bar">
-          <button
-            id="fm-timer-toggle-btn"
-            type="button"
-            className={`hc-btn fm-btn-clock ${
-              fm.timerActive
-                ? fm.timerSecondsLeft <= 5
-                  ? 'hc-btn-danger is-urgent'
-                  : 'hc-btn-amber-solid'
-                : 'hc-btn-primary'
-            }`}
-            onClick={() =>
-              fm.timerActive ? game.stopFastMoneyTimer() : game.startFastMoneyTimer(defaultClockSecs)
-            }
-            title="Start or stop the Fast Money countdown clock (T)"
-          >
-            {fm.timerActive
-              ? `⏹ Stop Clock (${fm.timerSecondsLeft}s)`
-              : `⏱ Start ${defaultClockSecs}s Clock (T)`}
-          </button>
+          <div className="fm-clock-btn-group">
+            <button
+              id="fm-timer-toggle-btn"
+              type="button"
+              className={`hc-btn fm-btn-clock ${
+                fm.timerActive
+                  ? fm.timerSecondsLeft <= 5
+                    ? 'hc-btn-danger is-urgent'
+                    : 'hc-btn-amber-solid'
+                  : isClockPaused
+                    ? 'hc-btn-amber-outline'
+                    : 'hc-btn-primary'
+              }`}
+              onClick={() =>
+                fm.timerActive ? game.stopFastMoneyTimer() : game.startFastMoneyTimer()
+              }
+              title="Start, pause, or resume the Fast Money countdown clock (T)"
+            >
+              {clockButtonLabel}
+            </button>
+            <button
+              id="fm-timer-reset-btn"
+              type="button"
+              className="hc-btn hc-btn-ghost fm-btn-clock-reset"
+              onClick={game.resetFastMoneyTimer}
+              disabled={!canResetClock}
+              title={`Reset clock to ${defaultClockSecs}s`}
+              aria-label={`Reset clock to ${defaultClockSecs} seconds`}
+            >
+              ↺ {defaultClockSecs}s
+            </button>
+          </div>
 
           <button
             id="fm-duplicate-btn"
@@ -220,6 +264,16 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
           const p1Entry = fm.player1[qIdx];
           const p1Norm = normalizeAnswer(p1Entry?.answer ?? '');
           const curNorm = normalizeAnswer(entry.answer);
+          const isCustomDup =
+            activePlayer === 2 &&
+            p1Norm !== '' &&
+            curNorm !== '' &&
+            answersMatchDuplicate(entry.answer, p1Entry?.answer ?? '');
+          const hasAnyValue =
+            entry.answer !== '' ||
+            entry.points !== null ||
+            entry.answerRevealed ||
+            entry.pointsRevealed;
 
           return (
             <div
@@ -249,7 +303,10 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
                 {q.answers.map((ans) => {
                   const ansNorm = normalizeAnswer(ans.text);
                   const isPicked = curNorm === ansNorm && entry.points === ans.points;
-                  const isP1Dup = activePlayer === 2 && p1Norm !== '' && p1Norm === ansNorm;
+                  const isP1Dup =
+                    activePlayer === 2 &&
+                    p1Norm !== '' &&
+                    answersMatchDuplicate(p1Entry?.answer ?? '', ans.text);
 
                   return (
                     <button
@@ -263,12 +320,18 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
                           game.triggerFastMoneyDuplicate();
                           return;
                         }
+                        if (isPicked && !entry.answerRevealed && !entry.pointsRevealed) {
+                          game.setFastMoneyEntry(activePlayer, qIdx, '', null);
+                          return;
+                        }
                         game.setFastMoneyEntry(activePlayer, qIdx, ans.text, ans.points);
                       }}
                       title={
                         isP1Dup
                           ? 'DUPLICATE! Player 1 already picked this — click to fire "UH-OH!" buzzer'
-                          : `Fill ${ans.text} (${ans.points} pts)`
+                          : isPicked && !entry.answerRevealed && !entry.pointsRevealed
+                            ? `Click again to clear ${ans.text}`
+                            : `Fill ${ans.text} (${ans.points} pts)`
                       }
                     >
                       <span className="fm-chip-text">{ans.text}</span>
@@ -279,11 +342,11 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
                 })}
               </div>
 
-              {/* MANUAL CUSTOM ENTRY + 0 PTS + PER-CELL REVEAL BUTTONS */}
+              {/* MANUAL CUSTOM ENTRY + 0 PTS + CLEAR + PER-CELL REVEAL BUTTONS */}
               <div className="fm-entry-controls">
                 <input
                   type="text"
-                  className="fm-entry-text-input"
+                  className={`fm-entry-text-input ${isCustomDup ? 'is-dup-warn' : ''}`}
                   value={entry.answer}
                   onChange={(e) =>
                     game.setFastMoneyEntry(activePlayer, qIdx, e.target.value, entry.points)
@@ -291,6 +354,11 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
                   placeholder={`P${activePlayer} custom answer...`}
                   maxLength={32}
                   aria-label={`Player ${activePlayer} Question ${qIdx + 1} Answer`}
+                  title={
+                    isCustomDup
+                      ? 'Warning: Matches Player 1 answer! Press D for "UH-OH!" buzzer.'
+                      : undefined
+                  }
                 />
                 <input
                   type="number"
@@ -324,6 +392,16 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
                   title="Mark as 0-point off-board answer"
                 >
                   0 pts
+                </button>
+                <button
+                  type="button"
+                  className="hc-btn hc-btn-ghost hc-btn-xs fm-btn-clear"
+                  onClick={() => game.clearFastMoneyEntry(activePlayer, qIdx)}
+                  disabled={!hasAnyValue}
+                  title={`Clear P${activePlayer} Q${qIdx + 1} answer & points`}
+                  aria-label={`Clear Player ${activePlayer} Question ${qIdx + 1}`}
+                >
+                  Clear
                 </button>
 
                 <div className="fm-cell-reveals">

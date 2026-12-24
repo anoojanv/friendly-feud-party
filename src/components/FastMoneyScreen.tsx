@@ -61,14 +61,18 @@ export function FastMoneyScreen({ game }: FastMoneyScreenProps) {
   const p1Subtotal = sumRevealedPoints(fm.player1);
   const p2Subtotal = sumRevealedPoints(fm.player2);
   const totalRevealed = p1Subtotal + p2Subtotal;
-  const animatedTotal = useAnimatedNumber(totalRevealed, 420);
+  // Never leak Player 1's total score on TV while the P1 Privacy Curtain is active
+  const visibleTotal = fm.hidePlayer1OnTv ? p2Subtotal : totalRevealed;
+  const animatedTotal = useAnimatedNumber(visibleTotal, 420);
   const animatedP1 = useAnimatedNumber(p1Subtotal, 360);
   const animatedP2 = useAnimatedNumber(p2Subtotal, 360);
 
-  const isWinner = totalRevealed >= TARGET_SCORE || fm.winCelebrated;
-  const pointsNeeded = Math.max(0, TARGET_SCORE - totalRevealed);
-  const progressPct = Math.min(100, Math.round((totalRevealed / TARGET_SCORE) * 100));
+  const isWinner = !fm.hidePlayer1OnTv && totalRevealed >= TARGET_SCORE;
+  const pointsNeeded = Math.max(0, TARGET_SCORE - visibleTotal);
+  const progressPct = Math.min(100, Math.round((visibleTotal / TARGET_SCORE) * 100));
 
+  const isClockPaused =
+    !fm.timerActive && fm.timerSecondsLeft > 0 && fm.timerSecondsLeft < fm.timerDuration;
   const isClockUrgent =
     (fm.timerActive && fm.timerSecondsLeft <= 5) ||
     (!fm.timerActive && fm.timerSecondsLeft === 0);
@@ -267,13 +271,28 @@ export function FastMoneyScreen({ game }: FastMoneyScreenProps) {
           className={[
             'fm-clock-box',
             fm.timerActive ? 'is-running' : '',
+            isClockPaused ? 'is-paused' : '',
             isClockUrgent ? 'is-urgent' : '',
+            !isPureTvDisplay ? 'is-solo-clickable' : '',
           ]
             .filter(Boolean)
             .join(' ')}
           role="timer"
           aria-live="polite"
           aria-label={`Fast Money clock: ${fm.timerSecondsLeft} seconds remaining`}
+          onClick={
+            !isPureTvDisplay
+              ? (e) => {
+                  e.stopPropagation();
+                  if (fm.timerActive) {
+                    game.stopFastMoneyTimer();
+                  } else {
+                    game.startFastMoneyTimer();
+                  }
+                }
+              : undefined
+          }
+          title={!isPureTvDisplay ? 'Click or press T to Start / Pause clock' : undefined}
         >
           <div className="scoreboard-glass-sheen" aria-hidden="true" />
           <span className="fm-clock-kicker">
@@ -281,7 +300,9 @@ export function FastMoneyScreen({ game }: FastMoneyScreenProps) {
               ? "TIME'S UP!"
               : fm.timerActive && fm.timerSecondsLeft <= 5
                 ? 'HURRY!'
-                : `PLAYER ${fm.activePlayer} CLOCK`}
+                : isClockPaused
+                  ? 'PAUSED'
+                  : `PLAYER ${fm.activePlayer} CLOCK`}
           </span>
           <div className="fm-clock-digits">{formattedClock}</div>
         </div>
@@ -291,21 +312,27 @@ export function FastMoneyScreen({ game }: FastMoneyScreenProps) {
           <div className="scoreboard-glass-sheen" aria-hidden="true" />
           <div className="fm-total-top-row">
             <span className="fm-total-label">TOTAL SCORE</span>
-            <span className={`fm-target-pill ${isWinner ? 'is-won' : ''}`}>
-              {isWinner
-                ? '🏆 200+ WIN!'
-                : totalRevealed > 0
-                  ? `NEED ${pointsNeeded}`
-                  : `TARGET: ${TARGET_SCORE}`}
+            <span
+              className={`fm-target-pill ${isWinner ? 'is-won' : ''} ${
+                fm.hidePlayer1OnTv ? 'is-masked' : ''
+              }`}
+            >
+              {fm.hidePlayer1OnTv
+                ? '🙈 P1 HIDDEN'
+                : isWinner
+                  ? '🏆 200+ WIN!'
+                  : visibleTotal > 0
+                    ? `NEED ${pointsNeeded}`
+                    : `TARGET: ${TARGET_SCORE}`}
             </span>
           </div>
           <div className="fm-total-digits" aria-live="polite">
-            {animatedTotal}
+            {fm.hidePlayer1OnTv && p2Subtotal === 0 ? '•••' : animatedTotal}
           </div>
           <div
             className="fm-progress-track"
             role="progressbar"
-            aria-valuenow={totalRevealed}
+            aria-valuenow={visibleTotal}
             aria-valuemin={0}
             aria-valuemax={TARGET_SCORE}
             aria-label="Fast Money progress toward 200 points"
@@ -457,9 +484,9 @@ export function FastMoneyScreen({ game }: FastMoneyScreenProps) {
             type="button"
             className="fm-solo-btn fm-solo-btn-gold"
             onClick={handleOpenHost}
-            title="Run Fast Money smoothly with 1-click survey answer chips on the Host Console"
+            title="Open the Host Console in a new window to run Fast Money with 1-click survey answer chips & reveal controls"
           >
-            Open Host Console
+            ⚡ Open Host Console to Run Fast Money
           </button>
           <button
             id="fm-to-finale-btn"

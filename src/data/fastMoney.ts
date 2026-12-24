@@ -73,7 +73,7 @@ export const FAST_MONEY_SETS: FastMoneySet[] = [
           { text: 'DRUMS', points: 28 },
           { text: 'BASS', points: 12 },
           { text: 'KEYBOARD / PIANO', points: 8 },
-          { text: 'MICROPHONE', points: 4 },
+          { text: 'TAMBOURINE', points: 4 },
           { text: 'SAXOPHONE', points: 2 },
         ],
       },
@@ -84,7 +84,7 @@ export const FAST_MONEY_SETS: FastMoneySet[] = [
           { text: 'HAT / CAP', points: 46 },
           { text: 'HELMET', points: 16 },
           { text: 'BEANIE / TOQUE', points: 13 },
-          { text: 'SUNGLASSES', points: 9 },
+          { text: 'HEADPHONES', points: 9 },
           { text: 'CROWN', points: 6 },
           { text: 'WIG', points: 5 },
           { text: 'HEADBAND', points: 4 },
@@ -348,7 +348,7 @@ export const FAST_MONEY_SETS: FastMoneySet[] = [
       },
       {
         id: 'fm-5-4',
-        prompt: 'Name a bug people scream when they see.',
+        prompt: 'Name a bug that makes people scream.',
         answers: [
           { text: 'SPIDER', points: 42 },
           { text: 'COCKROACH', points: 24 },

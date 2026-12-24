@@ -3552,6 +3552,18 @@ body,
     inset 0 0 1.6cqw rgba(255, 200, 32, 0.28);
 }
 
+.fm-clock-box.is-paused {
+  border-color: #f59e0b;
+  box-shadow:
+    0 0.55cqw 1.6cqw rgba(0, 0, 0, 0.84),
+    0 0 1.6cqw rgba(245, 158, 11, 0.5),
+    inset 0 0 1.2cqw rgba(245, 158, 11, 0.2);
+}
+
+.fm-clock-box.is-solo-clickable {
+  cursor: pointer;
+}
+
 .fm-clock-box.is-urgent {
   border-color: #ff3b3b;
   background: radial-gradient(
@@ -3683,6 +3695,12 @@ body,
   font-weight: 800;
   letter-spacing: 0.08em;
   white-space: nowrap;
+}
+
+.fm-target-pill.is-masked {
+  background: rgba(120, 53, 15, 0.88);
+  border-color: rgba(251, 191, 36, 0.85);
+  color: #fef3c7;
 }
 
 .fm-target-pill.is-won {

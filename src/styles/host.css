@@ -2116,8 +2116,28 @@
 
 .fm-action-bar {
   display: grid;
-  grid-template-columns: 1fr 1.15fr 1.35fr;
+  grid-template-columns: 1.18fr 1.05fr 1.32fr;
   gap: 8px;
+}
+
+.fm-clock-btn-group {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+}
+
+.fm-btn-clock {
+  flex: 1;
+  min-width: 0;
+}
+
+.fm-btn-clock-reset {
+  padding: 8px 9px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .fm-btn-clock,
@@ -2283,6 +2303,12 @@
   text-transform: uppercase;
 }
 
+.fm-entry-text-input.is-dup-warn {
+  border-color: #ef4444;
+  background: rgba(127, 29, 29, 0.35);
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.45);
+}
+
 .fm-entry-pts-input {
   width: 58px;
   padding: 5px 6px;
@@ -2300,6 +2326,10 @@
 .fm-entry-pts-input:focus {
   outline: none;
   border-color: #ffd036;
+}
+
+.fm-btn-clear {
+  color: #cbd5e1;
 }
 
 .fm-cell-reveals {
@@ -2355,6 +2385,33 @@
   .hc-panel {
     padding: 8px 11px;
     gap: 7px;
+  }
+  .fm-host-top {
+    padding: 8px 11px;
+    gap: 6px;
+  }
+  .fm-host-meta-row {
+    gap: 6px;
+  }
+  .fm-name-input {
+    width: 92px;
+    padding: 4px 6px;
+  }
+  .fm-score-pill {
+    padding: 3px 9px;
+  }
+  .fm-score-num {
+    font-size: 1.3rem;
+  }
+  .fm-btn-clock,
+  .fm-btn-dup,
+  .fm-btn-reveal {
+    padding: 8px 9px;
+    font-size: 0.79rem;
+  }
+  .fm-q-card {
+    padding: 6px 10px;
+    gap: 5px;
   }
 }
 

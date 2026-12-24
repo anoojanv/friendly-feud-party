@@ -202,11 +202,13 @@ export interface GameController {
     answer: string,
     points: number | null,
   ) => void;
+  clearFastMoneyEntry: (player: 1 | 2, qIdx: number) => void;
   revealNextFastMoneyStep: () => void;
   revealFastMoneyCell: (player: 1 | 2, qIdx: number, field: 'answer' | 'points') => void;
   triggerFastMoneyDuplicate: () => void;
   startFastMoneyTimer: (seconds?: number) => void;
   stopFastMoneyTimer: () => void;
+  resetFastMoneyTimer: () => void;
 
   // Audio Actions
   playSound: (id: SoundId) => void;

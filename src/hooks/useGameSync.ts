@@ -821,12 +821,22 @@ export function useGameSync(viewMode: ViewMode): GameController {
       };
     };
 
+    const syncRemoteTimerState = (normalized: GameState) => {
+      if (normalized.screen !== 'fast-money' || !normalized.fastMoney.timerActive) {
+        clearFastMoneyCountdown();
+      }
+      if (normalized.screen !== 'round' || !normalized.stealTimer.active) {
+        clearStealCountdown();
+      }
+    };
+
     const handleSyncMessage = (msg: SyncMessage) => {
       if (!msg || msg.senderId === senderIdRef.current) return;
 
       if (msg.type === 'STATE_UPDATE') {
         if (msg.state.lastUpdated >= stateRef.current.lastUpdated) {
           const normalized = normalizeIncomingState(msg.state);
+          syncRemoteTimerState(normalized);
           stateRef.current = normalized;
           applyAudioParams(normalized);
           setState(normalized);
@@ -882,6 +892,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
           const parsed = JSON.parse(event.newValue) as GameState;
           if (parsed.lastUpdated >= stateRef.current.lastUpdated) {
             const normalized = normalizeIncomingState(parsed);
+            syncRemoteTimerState(normalized);
             stateRef.current = normalized;
             applyAudioParams(normalized);
             setState(normalized);
@@ -917,6 +928,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
     applyAudioParams,
     broadcastHeartbeatNow,
     broadcastMessage,
+    clearFastMoneyCountdown,
+    clearStealCountdown,
     executeSoundLocally,
     recordSoundEventId,
     refreshPeerStatus,
@@ -1024,7 +1037,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
   }, [clearAllRoundTimers, commitState, emitSound]);
 
   const resumeGame = useCallback(() => {
-    clearFastMoneyCountdown();
+    clearAllRoundTimers();
     emitSound('STOP_MUSIC', { fadeMs: 350 });
     emitSound('uiClick');
     commitState(
@@ -1032,11 +1045,12 @@ export function useGameSync(viewMode: ViewMode): GameController {
         ...prev,
         screen: 'round',
         intermission: false,
+        stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
         fastMoney: { ...prev.fastMoney, timerActive: false },
       }),
       { recordUndo: true }
     );
-  }, [clearFastMoneyCountdown, commitState, emitSound]);
+  }, [clearAllRoundTimers, commitState, emitSound]);
 
   const revealTile = useCallback(
     (index: number) => {
@@ -1908,6 +1922,10 @@ export function useGameSync(viewMode: ViewMode): GameController {
 
   const openFastMoney = useCallback(
     (setIndex?: number) => {
+      const curr = stateRef.current;
+      if (curr.screen === 'fast-money' && typeof setIndex !== 'number') {
+        return;
+      }
       clearAllRoundTimers();
       emitSound('STOP_MUSIC', { fadeMs: 350 });
       emitSound('startGame');
@@ -2029,8 +2047,20 @@ export function useGameSync(viewMode: ViewMode): GameController {
           ? null
           : Math.max(0, Math.min(100, Math.round(points)));
 
+      const curr = stateRef.current;
+      const key = player === 1 ? 'player1' : 'player2';
+      const previewList = curr.fastMoney[key].map((entry, idx) =>
+        idx === qIdx ? { ...entry, answer: cleanedAnswer, points: cleanedPoints } : entry
+      );
+      const previewTotal = calcFastMoneyRevealedTotal({
+        ...curr.fastMoney,
+        [key]: previewList,
+      });
+      if (previewTotal >= FAST_MONEY_WIN_TARGET && !curr.fastMoney.winCelebrated) {
+        emitSound('fastMoneyWin');
+      }
+
       commitState((prev) => {
-        const key = player === 1 ? 'player1' : 'player2';
         const nextList = prev.fastMoney[key].map((entry, idx) =>
           idx === qIdx
             ? {
@@ -2049,12 +2079,60 @@ export function useGameSync(viewMode: ViewMode): GameController {
           ...prev,
           fastMoney: {
             ...nextFm,
-            winCelebrated: nextFm.winCelebrated || total >= FAST_MONEY_WIN_TARGET,
+            winCelebrated: total >= FAST_MONEY_WIN_TARGET,
           },
         };
       });
     },
-    [commitState]
+    [commitState, emitSound]
+  );
+
+  const clearFastMoneyEntry = useCallback(
+    (player: 1 | 2, qIdx: number) => {
+      if (qIdx < 0 || qIdx >= 5) return;
+      const curr = stateRef.current;
+      const key = player === 1 ? 'player1' : 'player2';
+      const existing = curr.fastMoney[key][qIdx];
+      if (
+        !existing ||
+        (existing.answer === '' &&
+          existing.points === null &&
+          !existing.answerRevealed &&
+          !existing.pointsRevealed)
+      ) {
+        return;
+      }
+
+      emitSound('uiClick');
+      commitState(
+        (prev) => {
+          const nextList = prev.fastMoney[key].map((entry, idx) =>
+            idx === qIdx
+              ? {
+                  answer: '',
+                  points: null,
+                  answerRevealed: false,
+                  pointsRevealed: false,
+                }
+              : entry
+          );
+          const nextFm: FastMoneyState = {
+            ...prev.fastMoney,
+            [key]: nextList,
+          };
+          const total = calcFastMoneyRevealedTotal(nextFm);
+          return {
+            ...prev,
+            fastMoney: {
+              ...nextFm,
+              winCelebrated: total >= FAST_MONEY_WIN_TARGET,
+            },
+          };
+        },
+        { recordUndo: true }
+      );
+    },
+    [commitState, emitSound]
   );
 
   const revealFastMoneyCell = useCallback(
@@ -2125,7 +2203,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
             ...prev,
             fastMoney: {
               ...updatedFm,
-              winCelebrated: updatedFm.winCelebrated || total >= FAST_MONEY_WIN_TARGET,
+              winCelebrated: total >= FAST_MONEY_WIN_TARGET,
             },
           };
         },
@@ -2186,16 +2264,44 @@ export function useGameSync(viewMode: ViewMode): GameController {
     );
   }, [clearFastMoneyCountdown, commitState]);
 
+  const resetFastMoneyTimer = useCallback(() => {
+    clearFastMoneyCountdown();
+    const defaultSecs = stateRef.current.fastMoney.activePlayer === 1 ? 20 : 25;
+    emitSound('uiClick');
+    commitState((prev) => ({
+      ...prev,
+      fastMoney: {
+        ...prev.fastMoney,
+        timerActive: false,
+        timerDuration: defaultSecs,
+        timerSecondsLeft: defaultSecs,
+      },
+    }));
+  }, [clearFastMoneyCountdown, commitState, emitSound]);
+
   const startFastMoneyTimer = useCallback(
     (seconds?: number) => {
       const curr = stateRef.current;
+      if (curr.screen !== 'fast-money') return;
       const defaultSecs = curr.fastMoney.activePlayer === 1 ? 20 : 25;
-      const duration = Math.max(5, Math.min(60, Math.round(seconds ?? defaultSecs)));
+      const isResuming =
+        seconds === undefined &&
+        curr.fastMoney.timerSecondsLeft > 0 &&
+        curr.fastMoney.timerSecondsLeft < defaultSecs;
+      const startSecs =
+        seconds !== undefined
+          ? Math.max(1, Math.min(60, Math.round(seconds)))
+          : isResuming
+            ? curr.fastMoney.timerSecondsLeft
+            : defaultSecs;
+      const duration =
+        seconds !== undefined ? Math.max(5, Math.min(60, Math.round(seconds))) : defaultSecs;
+
       clearFastMoneyCountdown();
       emitSound('uiClick');
 
-      const endsAt = Date.now() + duration * 1000;
-      let lastRemaining = duration;
+      const endsAt = Date.now() + startSecs * 1000;
+      let lastRemaining = startSecs;
 
       commitState((prev) => ({
         ...prev,
@@ -2203,11 +2309,16 @@ export function useGameSync(viewMode: ViewMode): GameController {
           ...prev.fastMoney,
           timerActive: true,
           timerDuration: duration,
-          timerSecondsLeft: duration,
+          timerSecondsLeft: startSecs,
         },
       }));
 
       fastMoneyCountdownRef.current = window.setInterval(() => {
+        // Defensive guard: never tick or fire timerBuzzer after leaving Fast Money
+        if (stateRef.current.screen !== 'fast-money') {
+          clearFastMoneyCountdown();
+          return;
+        }
         const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
         if (remaining === lastRemaining) return;
         lastRemaining = remaining;
@@ -2370,11 +2481,13 @@ export function useGameSync(viewMode: ViewMode): GameController {
     setFastMoneyPlayerNames,
     setFastMoneyHideP1,
     setFastMoneyEntry,
+    clearFastMoneyEntry,
     revealNextFastMoneyStep,
     revealFastMoneyCell,
     triggerFastMoneyDuplicate,
     startFastMoneyTimer,
     stopFastMoneyTimer,
+    resetFastMoneyTimer,
 
     playSound,
     stopMusic,
