@@ -21,6 +21,7 @@ import type {
 import { soundEngine } from '../utils/soundEngine';
 
 const STORAGE_KEY = 'friendly-feud-state-v2';
+const STRIP_DEFAULT_MIGRATION_KEY = 'ff_migrated_strip_default_v1';
 const CUSTOM_ROUNDS_KEY = 'friendly-feud-custom-rounds-v1';
 const SOUND_STORAGE_KEY = 'friendly-feud-sound-event-v2';
 const CHANNEL_NAME = 'friendly-feud-sync-v2';
@@ -189,8 +190,8 @@ function createInitialState(customRounds: RoundData[] = []): GameState {
     strikes: 0,
     strikeOverlay: null,
     banner: null,
-    questionDisplayMode: 'off',
-    questionVisible: false,
+    questionDisplayMode: 'strip',
+    questionVisible: true,
     questionAutoHide: false,
     roundAwardedTo: null,
     lastAwardedPoints: 0,
@@ -229,14 +230,21 @@ function sanitizeQuestionDisplayMode(
   if (mode === 'off' || mode === 'strip' || mode === 'full') {
     return mode;
   }
-  return legacyVisible ? 'full' : 'off';
+  return legacyVisible === true ? 'full' : 'strip';
 }
 
 function loadPersistedState(): GameState {
   const savedCustom = loadCustomRounds();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState(savedCustom);
+    if (!raw) {
+      try {
+        window.localStorage.setItem(STRIP_DEFAULT_MIGRATION_KEY, '1');
+      } catch {
+        // Ignore storage errors
+      }
+      return createInitialState(savedCustom);
+    }
     const parsed = JSON.parse(raw) as Partial<GameState>;
     const base = createInitialState(savedCustom);
 
@@ -279,12 +287,27 @@ function loadPersistedState(): GameState {
       ? Array.from(new Set(parsed.playedRounds.filter((n): n is number => typeof n === 'number')))
       : [];
 
-    const questionDisplayMode = sanitizeQuestionDisplayMode(
+    let questionDisplayMode = sanitizeQuestionDisplayMode(
       parsed.questionDisplayMode,
       parsed.questionVisible
     );
 
-    return {
+    // One-time migration for returning browsers that persisted the old 'off' default:
+    // upgrade to 'strip' so refreshing the live site immediately displays the question on the TV.
+    let migratedStripDefault = false;
+    try {
+      if (!window.localStorage.getItem(STRIP_DEFAULT_MIGRATION_KEY)) {
+        if (questionDisplayMode === 'off') {
+          questionDisplayMode = 'strip';
+          migratedStripDefault = true;
+        }
+        window.localStorage.setItem(STRIP_DEFAULT_MIGRATION_KEY, '1');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const hydrated: GameState = {
       ...base,
       ...parsed,
       screen,
@@ -340,6 +363,16 @@ function loadPersistedState(): GameState {
       roundVisitKey: typeof parsed.roundVisitKey === 'number' ? parsed.roundVisitKey : 1,
       lastUpdated: typeof parsed.lastUpdated === 'number' ? parsed.lastUpdated : Date.now(),
     };
+
+    if (migratedStripDefault) {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(hydrated));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    return hydrated;
   } catch {
     return createInitialState(savedCustom);
   }
@@ -1030,8 +1063,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
         strikes: 0,
         strikeOverlay: null,
         banner: null,
-        questionDisplayMode: 'off',
-        questionVisible: false,
+        questionDisplayMode: 'strip',
+        questionVisible: true,
         roundAwardedTo: null,
         lastAwardedPoints: 0,
         intermission: false,
@@ -1417,8 +1450,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
         ...prev,
         screen: 'finale',
         intermission: false,
-        questionDisplayMode: 'off',
-        questionVisible: false,
+        questionDisplayMode: 'strip',
+        questionVisible: true,
         strikeOverlay: null,
         banner: null,
         stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
@@ -1451,8 +1484,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
         strikes: 0,
         strikeOverlay: null,
         banner: null,
-        questionDisplayMode: 'off',
-        questionVisible: false,
+        questionDisplayMode: 'strip',
+        questionVisible: true,
         roundAwardedTo: null,
         lastAwardedPoints: 0,
         stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
@@ -1478,8 +1511,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
         strikes: 0,
         strikeOverlay: null,
         banner: null,
-        questionDisplayMode: 'off',
-        questionVisible: false,
+        questionDisplayMode: 'strip',
+        questionVisible: true,
         roundAwardedTo: null,
         lastAwardedPoints: 0,
         stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
@@ -1504,8 +1537,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
           screen: 'finale',
           intermission: false,
           roundPot: 0,
-          questionDisplayMode: 'off',
-          questionVisible: false,
+          questionDisplayMode: 'strip',
+          questionVisible: true,
           strikeOverlay: null,
           banner: null,
           stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
@@ -1526,8 +1559,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
         strikes: 0,
         strikeOverlay: null,
         banner: null,
-        questionDisplayMode: 'off',
-        questionVisible: false,
+        questionDisplayMode: 'strip',
+        questionVisible: true,
         roundAwardedTo: null,
         lastAwardedPoints: 0,
         stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
@@ -1557,8 +1590,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
           strikes: 0,
           strikeOverlay: null,
           banner: null,
-          questionDisplayMode: 'off',
-          questionVisible: false,
+          questionDisplayMode: 'strip',
+          questionVisible: true,
           roundAwardedTo: null,
           lastAwardedPoints: 0,
           intermission: false,
@@ -1641,8 +1674,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
         strikes: 0,
         strikeOverlay: null,
         banner: null,
-        questionDisplayMode: 'off',
-        questionVisible: false,
+        questionDisplayMode: 'strip',
+        questionVisible: true,
         roundAwardedTo: null,
         lastAwardedPoints: 0,
         stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
@@ -1693,8 +1726,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
         ...prev,
         screen: 'title',
         intermission: false,
-        questionDisplayMode: 'off',
-        questionVisible: false,
+        questionDisplayMode: 'strip',
+        questionVisible: true,
         strikeOverlay: null,
         banner: null,
         stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },
@@ -1856,8 +1889,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
               strikes: 0,
               strikeOverlay: null,
               banner: null,
-              questionDisplayMode: 'off',
-              questionVisible: false,
+              questionDisplayMode: 'strip',
+              questionVisible: true,
               roundAwardedTo: null,
               lastAwardedPoints: 0,
               intermission: false,
@@ -1941,8 +1974,8 @@ export function useGameSync(viewMode: ViewMode): GameController {
           ...prev,
           screen: 'fast-money',
           intermission: false,
-          questionDisplayMode: 'off',
-          questionVisible: false,
+          questionDisplayMode: 'strip',
+          questionVisible: true,
           strikeOverlay: null,
           banner: null,
           stealTimer: { active: false, secondsLeft: 0, duration: prev.stealTimer.duration },

@@ -45,8 +45,8 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
   const allRevealed = state.revealedIndices.length >= round.answers.length;
   const canAwardPot = state.roundPot > 0;
 
-  // 3-way TV question presentation ('off' | 'strip' | 'full')
-  const qMode = state.questionDisplayMode ?? (state.questionVisible ? 'full' : 'off');
+  // 3-way TV question presentation ('off' | 'strip' | 'full') — default 'strip'
+  const qMode = state.questionDisplayMode ?? (state.questionVisible ? 'full' : 'strip');
   const isQuestionStrip = qMode === 'strip';
   const isQuestionFull = qMode === 'full';
 
@@ -518,7 +518,7 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
               className={`question-banner-overlay ${isQuestionFull ? 'is-open' : ''}`}
               aria-hidden={!isQuestionFull}
               onClick={() =>
-                !isPureTvDisplay && isQuestionFull && game.setQuestionDisplayMode('off')
+                !isPureTvDisplay && isQuestionFull && game.setQuestionDisplayMode('strip')
               }
             >
               <div className="question-banner-panel">
@@ -540,8 +540,8 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
                 {!isPureTvDisplay && (
                   <span className="question-banner-hint">
                     {state.questionAutoHide
-                      ? 'Auto-hiding in 4s • Click or press Q to hide now'
-                      : 'Click anywhere on card or press Q to hide • Flipping a tile switches to Top Strip'}
+                      ? 'Auto-collapsing to Top Strip in 4s • Click to return now'
+                      : 'Click anywhere on card to return to Top Strip • Press Q to cycle'}
                   </span>
                 )}
               </div>

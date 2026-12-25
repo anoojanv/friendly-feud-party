@@ -85,6 +85,10 @@ export function App() {
       setShowHostDrawer(false);
       return;
     }
+    if (game.state.questionDisplayMode === 'full') {
+      game.setQuestionDisplayMode('strip');
+      return;
+    }
     if (game.state.questionDisplayMode !== 'off') {
       game.setQuestionDisplayMode('off');
     }

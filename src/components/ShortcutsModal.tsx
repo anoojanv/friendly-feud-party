@@ -8,7 +8,7 @@ const SHORTCUT_GROUPS = [
     title: 'Board & Answers',
     items: [
       { keys: '1 – 8', desc: 'Reveal answer tile 1–8 (#1 gets Top Answer chime!)' },
-      { keys: 'Q', desc: 'Cycle TV Question: Off → Top Strip → Full Card' },
+      { keys: 'Q', desc: 'Cycle TV Question: Top Strip → Full Card → Off' },
       { keys: 'R', desc: 'Reveal all remaining answers (unscored)' },
       { keys: 'H', desc: 'Toggle Host Answer Key Drawer (solo mode)' },
     ],

@@ -768,7 +768,7 @@ export function HostConsole({
                           aria-checked={state.questionDisplayMode === opt.val}
                           className={state.questionDisplayMode === opt.val ? 'is-selected' : ''}
                           onClick={() => game.setQuestionDisplayMode(opt.val)}
-                          title="Shortcut: Q cycles Off → Top Strip → Full Card"
+                          title="Shortcut: Q cycles Top Strip → Full Card → Off"
                         >
                           {opt.label}
                         </button>

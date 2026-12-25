@@ -1052,23 +1052,23 @@ body,
 
 .tv-question-strip {
   position: absolute;
-  top: 15.65%;
+  top: 16.05%;
   left: 6.7%;
   right: 6.7%;
-  height: 7.45%;
+  height: 7.75%;
   z-index: 12;
   display: flex;
   align-items: center;
   gap: 0.95cqw;
-  padding: 0.25cqw 0.85cqw 0.25cqw 0.72cqw;
-  border-radius: 0.9cqw;
-  border: 0.19cqw solid var(--gold-metallic);
-  background: linear-gradient(180deg, rgba(16, 56, 138, 0.96) 0%, rgba(7, 21, 58, 0.98) 100%);
+  padding: 0.24cqw 0.85cqw 0.24cqw 0.72cqw;
+  border-radius: 0.95cqw;
+  border: 0.22cqw solid var(--gold-bright);
+  background: linear-gradient(180deg, rgba(16, 62, 154, 0.97) 0%, rgba(6, 20, 58, 0.99) 100%);
   box-shadow:
-    0 0.45cqw 1.4cqw rgba(0, 0, 0, 0.78),
-    0 0 1.25cqw rgba(255, 192, 0, 0.34),
-    inset 0 0.14cqw 0.35cqw rgba(181, 214, 247, 0.42),
-    inset 0 -0.16cqw 0.35cqw rgba(2, 10, 42, 0.85);
+    0 0.45cqw 1.45cqw rgba(0, 0, 0, 0.82),
+    0 0 1.45cqw rgba(255, 200, 0, 0.46),
+    inset 0 0.16cqw 0.4cqw rgba(210, 232, 255, 0.48),
+    inset 0 -0.18cqw 0.4cqw rgba(2, 10, 42, 0.88);
   overflow: hidden;
   animation: questionStripEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -1080,8 +1080,8 @@ body,
 
 @keyframes questionStripEnter {
   0% {
-    opacity: 0;
-    transform: translateY(-0.55cqw) scaleY(0.92);
+    opacity: 0.92;
+    transform: translateY(-0.35cqw) scaleY(0.96);
   }
   100% {
     opacity: 1;
@@ -1095,25 +1095,25 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 0.36cqw;
-  padding: 0.24cqw 0.76cqw;
+  padding: 0.24cqw 0.78cqw;
   border-radius: 999px;
-  background: rgba(5, 13, 36, 0.82);
-  border: 0.13cqw solid var(--cat-accent, var(--gold-bright));
-  color: #f3f7ff;
+  background: rgba(5, 13, 36, 0.86);
+  border: 0.14cqw solid var(--cat-accent, var(--gold-bright));
+  color: #f6f9ff;
   font-family: var(--font-display);
-  font-size: 1.06cqw;
+  font-size: 1.08cqw;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
   flex-shrink: 0;
   box-shadow:
-    0 0.16cqw 0.5cqw rgba(0, 0, 0, 0.55),
-    inset 0 0 0.65cqw color-mix(in srgb, var(--cat-accent, #ffc000) 24%, transparent);
+    0 0.16cqw 0.5cqw rgba(0, 0, 0, 0.58),
+    inset 0 0 0.65cqw color-mix(in srgb, var(--cat-accent, #ffc000) 26%, transparent);
 }
 
 .tv-category-emoji {
-  font-size: 1.08cqw;
+  font-size: 1.1cqw;
   line-height: 1;
 }
 
@@ -1125,13 +1125,14 @@ body,
   min-width: 0;
   font-family: var(--font-display);
   font-weight: 800;
-  color: var(--gold-white);
+  color: #fff68f;
   text-align: center;
-  line-height: 1.08;
-  letter-spacing: 0.015em;
+  line-height: 1.05;
+  letter-spacing: 0.018em;
   text-shadow:
-    0 0.14cqw 0.06cqw rgba(3, 12, 42, 0.95),
-    0 0.2cqw 0.55cqw rgba(0, 0, 0, 0.85);
+    0 0.14cqw 0.05cqw rgba(2, 10, 38, 0.98),
+    0 0.22cqw 0.6cqw rgba(0, 0, 0, 0.9),
+    0 0 1.1cqw rgba(255, 224, 64, 0.24);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1139,30 +1140,30 @@ body,
 }
 
 .tv-question-strip-text.strip-q-short {
-  font-size: 1.92cqw;
-  color: #fff8ad;
+  font-size: 2.18cqw;
+  color: #fff68f;
 }
 
 .tv-question-strip-text.strip-q-medium {
-  font-size: 1.66cqw;
-  color: #fff8ad;
+  font-size: 1.84cqw;
+  color: #fff8a8;
 }
 
 .tv-question-strip-text.strip-q-long {
-  font-size: 1.44cqw;
+  font-size: 1.5cqw;
   color: #fffbe0;
 }
 
 .mode-tv-pure .tv-question-strip-text.strip-q-short {
-  font-size: 2.02cqw;
+  font-size: 2.34cqw;
 }
 
 .mode-tv-pure .tv-question-strip-text.strip-q-medium {
-  font-size: 1.76cqw;
+  font-size: 1.98cqw;
 }
 
 .mode-tv-pure .tv-question-strip-text.strip-q-long {
-  font-size: 1.52cqw;
+  font-size: 1.6cqw;
 }
 
 /* 3 Compact Strike X Slots Docked on Right Edge of Question Strip */
@@ -1296,18 +1297,18 @@ body,
 
 /* Shift board down cleanly when Top Question Strip is pinned — zero overlap! */
 .round-screen.has-question-strip .board-stage-center {
-  top: 23.95%;
+  top: 24.55%;
   bottom: 8.1%;
 }
 
 .round-screen.mode-tv-pure.has-question-strip .board-stage-center {
-  top: 23.95%;
-  bottom: 3.3%;
+  top: 24.55%;
+  bottom: 3.1%;
 }
 
 /* Position Steal Clock cleanly below Question Strip when both are active */
 .round-screen.has-question-strip .steal-clock-badge {
-  top: 23.1%;
+  top: 24.0%;
 }
 
 .marquee-board-outer {
