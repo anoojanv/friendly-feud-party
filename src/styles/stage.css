@@ -674,10 +674,10 @@ body,
 /* TOP HUD: Team 1 | Award Left | Center Pot | Award Right | Team 2 */
 .round-top-hud {
   position: absolute;
-  top: 1.3%;
+  top: 1.1%;
   left: 1.8%;
   right: 1.8%;
-  height: 13.7%;
+  height: 13.0%;
   z-index: 8;
   display: grid;
   grid-template-columns: 16% 1fr 10.2% 19.6% 10.2% 1fr 16%;
@@ -719,7 +719,7 @@ body,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 0.35cqw 0.75cqw;
+  padding: 0.3cqw 0.75cqw;
   transition: box-shadow 260ms ease, transform 260ms ease, border-color 260ms ease;
 }
 
@@ -745,17 +745,17 @@ body,
 
 .team-playing-pill {
   position: absolute;
-  bottom: -0.78cqw;
+  bottom: -0.72cqw;
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
-  padding: 0.12cqw 0.78cqw;
+  padding: 0.11cqw 0.76cqw;
   border-radius: 999px;
   background: linear-gradient(180deg, #fff678 0%, #ffb800 100%);
   border: 0.12cqw solid #ffffff;
   color: #08122b;
   font-family: var(--font-display);
-  font-size: 0.96cqw;
+  font-size: 0.94cqw;
   font-weight: 800;
   letter-spacing: 0.12em;
   line-height: 1.1;
@@ -798,17 +798,17 @@ body,
 
 .team-struck-pill {
   position: absolute;
-  bottom: -0.78cqw;
+  bottom: -0.72cqw;
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
-  padding: 0.12cqw 0.72cqw;
+  padding: 0.11cqw 0.72cqw;
   border-radius: 999px;
   background: linear-gradient(180deg, #8a1018 0%, #4d060b 100%);
   border: 0.11cqw solid rgba(255, 148, 148, 0.78);
   color: #ffd6d6;
   font-family: var(--font-display);
-  font-size: 0.92cqw;
+  font-size: 0.9cqw;
   font-weight: 800;
   letter-spacing: 0.11em;
   line-height: 1.1;
@@ -845,17 +845,17 @@ body,
 
 .team-steal-pill {
   position: absolute;
-  bottom: -0.84cqw;
+  bottom: -0.76cqw;
   left: 50%;
   transform: translateX(-50%);
   z-index: 5;
-  padding: 0.14cqw 0.86cqw;
+  padding: 0.12cqw 0.84cqw;
   border-radius: 999px;
   background: linear-gradient(180deg, #ff3e3e 0%, #b80000 100%);
   border: 0.14cqw solid #ffe766;
   color: #fffbe0;
   font-family: var(--font-display);
-  font-size: 0.98cqw;
+  font-size: 0.95cqw;
   font-weight: 800;
   letter-spacing: 0.12em;
   line-height: 1.12;
@@ -883,7 +883,7 @@ body,
   position: relative;
   z-index: 2;
   font-family: var(--font-display);
-  font-size: 1.48cqw;
+  font-size: 1.42cqw;
   font-weight: 800;
   font-style: italic;
   letter-spacing: 0.06em;
@@ -894,18 +894,18 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
-  line-height: 1.06;
+  line-height: 1.05;
 }
 
 .team-scoreboard-score {
   position: relative;
   z-index: 2;
   font-family: var(--font-display);
-  font-size: 4.2cqw;
+  font-size: 4.02cqw;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
-  line-height: 0.95;
+  line-height: 0.94;
   text-shadow:
     0 0.2cqw 0.38cqw rgba(0, 0, 0, 0.92),
     0 0 0.8cqw rgba(166, 202, 236, 0.35);
@@ -914,7 +914,7 @@ body,
 /* Crisp 3D Beveled Gold Award Arrows (Solo Mode Only) */
 .award-arrow-btn {
   width: 9.2cqw;
-  height: 4.9cqw;
+  height: 4.7cqw;
   padding: 0;
   border: none;
   background: transparent;
@@ -980,7 +980,8 @@ body,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 0.2cqw 0.8cqw;
+  gap: 0.12cqw;
+  padding: 0.22cqw 0.8cqw;
   transition: border-color 260ms ease, box-shadow 260ms ease;
 }
 
@@ -1004,31 +1005,31 @@ body,
   gap: 0.42cqw;
 }
 
-.round-number-label {
+.pot-eyebrow-label {
   font-family: var(--font-display);
-  font-size: 1.26cqw;
+  font-size: 1.06cqw;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
   white-space: nowrap;
   flex-shrink: 0;
-  color: #eef5ff;
+  color: rgba(214, 234, 255, 0.86);
   text-shadow: 0 0.1cqw 0.24cqw rgba(0, 0, 0, 0.9);
   line-height: 1;
 }
 
 .multiplier-pill {
-  padding: 0.09cqw 0.44cqw;
+  padding: 0.08cqw 0.56cqw;
   border-radius: 0.34cqw;
   background: linear-gradient(180deg, #fff573 0%, #ffb700 100%);
   color: #090e1d;
   font-family: var(--font-display);
-  font-size: 0.96cqw;
+  font-size: 0.98cqw;
   font-weight: 800;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
   white-space: nowrap;
   flex-shrink: 0;
-  line-height: 1.1;
+  line-height: 1.12;
   box-shadow: 0 0 0.85cqw rgba(255, 241, 0, 0.85);
 }
 
@@ -1036,39 +1037,48 @@ body,
   position: relative;
   z-index: 2;
   font-family: var(--font-display);
-  font-size: 5.1cqw;
+  font-size: 5.05cqw;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
-  line-height: 0.92;
+  line-height: 0.9;
   text-shadow:
     0 0.24cqw 0.45cqw rgba(0, 0, 0, 0.94),
     0 0 1cqw rgba(255, 255, 255, 0.25);
 }
 
 /* ============================================================================
-   NON-BLOCKING PINNED TV TOP QUESTION STRIP (Zero Tile Obstruction!)
+   HERO SURVEY QUESTION TITLE BANNER (Prime-Time Centered TV Title!)
    ============================================================================ */
 
 .tv-question-strip {
   position: absolute;
-  top: 16.05%;
+  top: 15.9%;
   left: 6.7%;
   right: 6.7%;
-  height: 7.75%;
+  height: 10.9%;
   z-index: 12;
-  display: flex;
+  display: grid;
+  grid-template-columns: 9.2cqw minmax(0, 1fr) 9.2cqw;
   align-items: center;
-  gap: 0.95cqw;
-  padding: 0.24cqw 0.85cqw 0.24cqw 0.72cqw;
-  border-radius: 0.95cqw;
-  border: 0.22cqw solid var(--gold-bright);
-  background: linear-gradient(180deg, rgba(16, 62, 154, 0.97) 0%, rgba(6, 20, 58, 0.99) 100%);
+  gap: 0.85cqw;
+  padding: 0.34cqw 0.85cqw;
+  border-radius: 1.05cqw;
+  border: 0.25cqw solid var(--gold-bright);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 224, 96, 0.16) 0%, transparent 62%),
+    linear-gradient(
+      180deg,
+      rgba(20, 74, 178, 0.98) 0%,
+      rgba(9, 32, 88, 0.99) 56%,
+      rgba(5, 16, 48, 0.99) 100%
+    );
   box-shadow:
-    0 0.45cqw 1.45cqw rgba(0, 0, 0, 0.82),
-    0 0 1.45cqw rgba(255, 200, 0, 0.46),
-    inset 0 0.16cqw 0.4cqw rgba(210, 232, 255, 0.48),
-    inset 0 -0.18cqw 0.4cqw rgba(2, 10, 42, 0.88);
+    0 0.55cqw 1.65cqw rgba(0, 0, 0, 0.84),
+    0 0 1.85cqw rgba(255, 200, 0, 0.44),
+    inset 0 0.18cqw 0.45cqw rgba(220, 238, 255, 0.52),
+    inset 0 -0.2cqw 0.45cqw rgba(2, 10, 42, 0.92),
+    inset 0 0 0 0.09cqw rgba(255, 241, 0, 0.34);
   overflow: hidden;
   animation: questionStripEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -1076,6 +1086,9 @@ body,
 .mode-tv-pure .tv-question-strip {
   left: 3.6%;
   right: 3.6%;
+  grid-template-columns: 9.8cqw minmax(0, 1fr) 9.8cqw;
+  gap: 1cqw;
+  padding: 0.36cqw 0.95cqw;
 }
 
 @keyframes questionStripEnter {
@@ -1089,113 +1102,161 @@ body,
   }
 }
 
+.tv-hero-left-slot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.tv-hero-right-slot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
 .tv-category-pill {
   position: relative;
   z-index: 2;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
-  gap: 0.36cqw;
-  padding: 0.24cqw 0.78cqw;
-  border-radius: 999px;
-  background: rgba(5, 13, 36, 0.86);
-  border: 0.14cqw solid var(--cat-accent, var(--gold-bright));
-  color: #f6f9ff;
+  gap: 0.34cqw;
+  padding: 0.26cqw 0.56cqw;
+  border-radius: 0.62cqw;
+  background: rgba(4, 11, 32, 0.78);
+  border: 0.13cqw solid color-mix(in srgb, var(--cat-accent, #ffd93b) 78%, transparent);
+  color: rgba(238, 246, 255, 0.94);
   font-family: var(--font-display);
-  font-size: 1.08cqw;
   font-weight: 800;
-  letter-spacing: 0.08em;
   text-transform: uppercase;
-  white-space: nowrap;
-  flex-shrink: 0;
   box-shadow:
     0 0.16cqw 0.5cqw rgba(0, 0, 0, 0.58),
-    inset 0 0 0.65cqw color-mix(in srgb, var(--cat-accent, #ffc000) 26%, transparent);
+    inset 0 0 0.65cqw color-mix(in srgb, var(--cat-accent, #ffc000) 24%, transparent);
 }
 
 .tv-category-emoji {
-  font-size: 1.1cqw;
+  font-size: 1.12cqw;
   line-height: 1;
+  flex-shrink: 0;
+}
+
+.tv-category-label {
+  font-size: 0.86cqw;
+  letter-spacing: 0.06em;
+  line-height: 1.04;
+  text-align: left;
+  overflow-wrap: break-word;
 }
 
 .tv-question-strip-text {
   position: relative;
   z-index: 2;
   margin: 0;
-  flex: 1;
+  width: 100%;
   min-width: 0;
   font-family: var(--font-display);
   font-weight: 800;
-  color: #fff68f;
+  color: #fff79c;
   text-align: center;
   line-height: 1.05;
-  letter-spacing: 0.018em;
+  letter-spacing: 0.015em;
+  text-wrap: balance;
   text-shadow:
-    0 0.14cqw 0.05cqw rgba(2, 10, 38, 0.98),
-    0 0.22cqw 0.6cqw rgba(0, 0, 0, 0.9),
-    0 0 1.1cqw rgba(255, 224, 64, 0.24);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+    0 0.16cqw 0.04cqw rgba(3, 12, 46, 0.98),
+    0 0.26cqw 0.65cqw rgba(0, 0, 0, 0.92),
+    0 0 1.4cqw rgba(255, 224, 64, 0.32);
+}
+
+/* Dynamic Hero Broadcast Sizing — Huge & Punchy for Short, Balanced 2-Line for Long (Zero Clipping!) */
+.tv-question-strip-text.strip-q-hero {
+  font-size: 3.12cqw;
+  color: #fff685;
 }
 
 .tv-question-strip-text.strip-q-short {
-  font-size: 2.18cqw;
-  color: #fff68f;
+  font-size: 2.6cqw;
+  color: #fff796;
 }
 
 .tv-question-strip-text.strip-q-medium {
-  font-size: 1.84cqw;
-  color: #fff8a8;
+  font-size: 2.22cqw;
+  color: #fff9aa;
 }
 
 .tv-question-strip-text.strip-q-long {
-  font-size: 1.5cqw;
-  color: #fffbe0;
+  font-size: 1.98cqw;
+  color: #fffbc2;
+  line-height: 1.06;
+}
+
+.tv-question-strip-text.strip-q-xlong {
+  font-size: 1.7cqw;
+  color: #fffde0;
+  line-height: 1.06;
+}
+
+.mode-tv-pure .tv-question-strip-text.strip-q-hero {
+  font-size: 3.45cqw;
 }
 
 .mode-tv-pure .tv-question-strip-text.strip-q-short {
-  font-size: 2.34cqw;
+  font-size: 2.86cqw;
 }
 
 .mode-tv-pure .tv-question-strip-text.strip-q-medium {
-  font-size: 1.98cqw;
+  font-size: 2.42cqw;
 }
 
 .mode-tv-pure .tv-question-strip-text.strip-q-long {
-  font-size: 1.6cqw;
+  font-size: 2.15cqw;
 }
 
-/* 3 Compact Strike X Slots Docked on Right Edge of Question Strip */
+.mode-tv-pure .tv-question-strip-text.strip-q-xlong {
+  font-size: 1.84cqw;
+}
+
+/* 3 Compact Strike X Slots Docked on Right Edge of Hero Title Banner */
 .strip-strikes-dock {
   position: relative;
   z-index: 2;
   display: inline-flex;
   align-items: center;
-  gap: 0.36cqw;
-  padding: 0.2cqw 0.36cqw;
-  border-radius: 0.55cqw;
-  background: rgba(4, 10, 28, 0.65);
-  border: 0.1cqw solid rgba(181, 214, 247, 0.24);
+  gap: 0.34cqw;
+  padding: 0.22cqw 0.34cqw;
+  border-radius: 0.58cqw;
+  background: rgba(4, 10, 28, 0.72);
+  border: 0.1cqw solid rgba(181, 214, 247, 0.26);
   flex-shrink: 0;
 }
 
 .strip-strike-slot {
-  width: 2.38cqw;
-  height: 2.32cqw;
+  width: 2.34cqw;
+  height: 2.28cqw;
   padding: 0;
-  border-radius: 0.35cqw;
+  border-radius: 0.36cqw;
   border: 0.1cqw solid rgba(181, 214, 247, 0.22);
-  background: rgba(8, 22, 58, 0.72);
+  background: rgba(8, 22, 58, 0.76);
   display: flex;
   align-items: center;
   justify-content: center;
   transition: border-color 180ms ease, background-color 180ms ease;
 }
 
+.mode-tv-pure .strip-strike-slot {
+  width: 2.48cqw;
+  height: 2.42cqw;
+}
+
 .strip-strike-slot.has-strike {
-  border-color: rgba(255, 62, 62, 0.78);
-  background: rgba(92, 6, 12, 0.62);
+  border-color: rgba(255, 62, 62, 0.82);
+  background: rgba(98, 6, 12, 0.68);
+  box-shadow: 0 0 0.65cqw rgba(255, 24, 24, 0.42);
 }
 
 .strip-strike-slot.is-active {
@@ -1217,23 +1278,23 @@ body,
   animation: strikeSpinBounce 620ms cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
 }
 
-/* 3 PERSISTENT STRIKE X SLOTS UNDER CENTER POT */
+/* 3 PERSISTENT STRIKE X SLOTS UNDER CENTER POT (when Hero Title Bar is hidden) */
 .persistent-strikes-row {
   position: absolute;
-  top: 15.1%;
+  top: 14.3%;
   left: 50%;
   transform: translateX(-50%);
   z-index: 12;
   display: flex;
   align-items: center;
   gap: 0.65cqw;
-  height: 3.9cqw;
+  height: 3.8cqw;
   pointer-events: none;
 }
 
 .persistent-strike-slot {
-  width: 3.95cqw;
-  height: 3.8cqw;
+  width: 3.85cqw;
+  height: 3.7cqw;
   padding: 0;
   border: none;
   background: transparent;
@@ -1278,7 +1339,7 @@ body,
 
 .board-stage-center {
   position: absolute;
-  top: 18%;
+  top: 17.6%;
   left: 6.7%;
   right: 6.7%;
   bottom: 8.6%;
@@ -1289,26 +1350,32 @@ body,
 
 /* Pure TV Cast Mode: Grander, Wider, Larger Living-Room Board Canvas! */
 .mode-tv-pure .board-stage-center {
-  top: 18.4%;
+  top: 17.8%;
   left: 3.6%;
   right: 3.6%;
-  bottom: 4.8%;
+  bottom: 4.5%;
 }
 
-/* Shift board down cleanly when Top Question Strip is pinned — zero overlap! */
+/* Shift board down cleanly beneath Hero Question Title Banner — zero overlap! */
 .round-screen.has-question-strip .board-stage-center {
-  top: 24.55%;
+  top: 27.9%;
   bottom: 8.1%;
 }
 
 .round-screen.mode-tv-pure.has-question-strip .board-stage-center {
-  top: 24.55%;
-  bottom: 3.1%;
+  top: 27.9%;
+  bottom: 2.8%;
 }
 
-/* Position Steal Clock cleanly below Question Strip when both are active */
+/* Dock Steal Clock cleanly inside the open left Top-HUD corridor when Hero Title is visible (zero overlap!) */
 .round-screen.has-question-strip .steal-clock-badge {
-  top: 24.0%;
+  top: 4.5%;
+  left: 24.3%;
+}
+
+.round-screen.mode-tv-pure.has-question-strip .steal-clock-badge {
+  top: 4.5%;
+  left: 28.9%;
 }
 
 .marquee-board-outer {

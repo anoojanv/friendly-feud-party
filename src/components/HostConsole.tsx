@@ -522,7 +522,9 @@ export function HostConsole({
             {state.intermission
               ? 'INTERMISSION BREAK'
               : state.screen === 'round'
-                ? `ROUND ${currentRound.id} OF ${allRounds.length}`
+                ? categoryMeta
+                  ? `${categoryMeta.emoji} ${categoryMeta.label.toUpperCase()}`
+                  : 'SURVEY LIVE'
                 : state.screen === 'fast-money'
                   ? 'FAST MONEY BONUS'
                   : state.screen === 'title'
@@ -530,6 +532,7 @@ export function HostConsole({
                     : 'GRAND FINALE'}
           </div>
           <div className="hc-match-sub">
+            {state.screen === 'round' ? `#${currentRound.id}/${allRounds.length} • ` : ''}
             {state.playedRounds.length} played • {winnerSummary}
           </div>
           <button
@@ -613,7 +616,7 @@ export function HostConsole({
                       className="hc-btn hc-btn-gold hc-btn-lg"
                       onClick={game.resumeGame}
                     >
-                      ▶ Resume Round {currentRound.id}
+                      ▶ Resume Game (#{currentRound.id})
                     </button>
                     <button
                       id="hc-start-fresh-btn"
@@ -621,7 +624,7 @@ export function HostConsole({
                       className="hc-btn hc-btn-primary hc-btn-lg"
                       onClick={game.startGame}
                     >
-                      Start Round 1 Fresh
+                      Start Fresh Game
                     </button>
                   </>
                 ) : (
@@ -631,7 +634,7 @@ export function HostConsole({
                     className="hc-btn hc-btn-gold hc-btn-lg"
                     onClick={game.startGame}
                   >
-                    ▶ START GAME (Round 1)
+                    ▶ START GAME
                   </button>
                 )}
                 <button
@@ -639,7 +642,7 @@ export function HostConsole({
                   className="hc-btn hc-btn-ghost hc-btn-lg"
                   onClick={onOpenRoundPicker}
                 >
-                  Browse All {allRounds.length} Rounds
+                  Browse All {allRounds.length} Questions
                 </button>
                 <button
                   type="button"
@@ -702,7 +705,7 @@ export function HostConsole({
                   className="hc-btn hc-btn-ghost hc-btn-lg"
                   onClick={game.resumeGame}
                 >
-                  Back to Round {currentRound.id}
+                  Back to Board
                 </button>
                 <button
                   type="button"
@@ -720,12 +723,11 @@ export function HostConsole({
           {state.screen === 'round' && (
             <>
               {/* QUESTION & BOARD CONTROL CARD */}
-              <section className="hc-question-card" aria-label="Current Round Question">
+              <section className="hc-question-card" aria-label="Current Survey Question">
+                <h2 className="hc-question-text">{currentRound.question}</h2>
+
                 <div className="hc-q-header">
                   <div className="hc-q-badges">
-                    <span className="hc-round-pill">
-                      ROUND {currentRound.id} / {allRounds.length}
-                    </span>
                     {categoryMeta && (
                       <span
                         className="hc-cat-badge"
@@ -738,6 +740,9 @@ export function HostConsole({
                         {categoryMeta.emoji} {categoryMeta.label}
                       </span>
                     )}
+                    <span className="hc-round-ref" title={`Catalog index #${currentRound.id} of ${allRounds.length}`}>
+                      #{currentRound.id}/{allRounds.length}
+                    </span>
                     {isCustomRound && <span className="hc-tag-custom">CUSTOM</span>}
                     {state.playedRounds.includes(currentRound.id) && (
                       <span className="hc-tag-played">PLAYED ✓</span>
@@ -756,7 +761,7 @@ export function HostConsole({
                       {(
                         [
                           { val: 'off', label: 'Off' },
-                          { val: 'strip', label: '📌 Top Strip' },
+                          { val: 'strip', label: '📌 Title Bar' },
                           { val: 'full', label: '📺 Full Card' },
                         ] as { val: QuestionDisplayMode; label: string }[]
                       ).map((opt) => (
@@ -768,7 +773,7 @@ export function HostConsole({
                           aria-checked={state.questionDisplayMode === opt.val}
                           className={state.questionDisplayMode === opt.val ? 'is-selected' : ''}
                           onClick={() => game.setQuestionDisplayMode(opt.val)}
-                          title="Shortcut: Q cycles Top Strip → Full Card → Off"
+                          title="Shortcut: Q cycles Title Bar → Full Card → Off"
                         >
                           {opt.label}
                         </button>
@@ -777,7 +782,7 @@ export function HostConsole({
 
                     <label
                       className="hc-autohide-check"
-                      title="Automatically collapse Full Question Card to Top Strip after 4 seconds"
+                      title="Automatically collapse Full Question Card to Title Bar after 4 seconds"
                     >
                       <input
                         type="checkbox"
@@ -788,8 +793,6 @@ export function HostConsole({
                     </label>
                   </div>
                 </div>
-
-                <h2 className="hc-question-text">{currentRound.question}</h2>
 
                 {/* BOARD CONTROL SELECTOR + FACE-OFF BUZZ */}
                 <div className="hc-control-row">

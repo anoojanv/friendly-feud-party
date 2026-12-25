@@ -164,7 +164,7 @@ export function TitleScreen({ game }: TitleScreenProps) {
                       game.resumeGame();
                     }}
                   >
-                    RESUME GAME • R{state.roundIndex + 1}
+                    RESUME GAME
                   </button>
                   <button
                     id="start-fresh-btn"

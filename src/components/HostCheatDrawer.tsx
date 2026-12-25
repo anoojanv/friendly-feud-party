@@ -26,12 +26,13 @@ export function HostCheatDrawer({ open, game, onClose }: HostCheatDrawerProps) {
         <div>
           <span className="drawer-warning-pill">HOST KEY • VISIBLE ON THIS SCREEN</span>
           <h2 className="drawer-title">
-            Round {currentRound.id} Answer Key
+            Survey Answer Key
             {categoryMeta && (
               <span className="drawer-cat-pill">
                 {categoryMeta.emoji} {categoryMeta.label}
               </span>
             )}
+            <span className="hc-round-ref">#{currentRound.id}</span>
           </h2>
         </div>
         <button
@@ -54,7 +55,7 @@ export function HostCheatDrawer({ open, game, onClose }: HostCheatDrawerProps) {
           {(
             [
               { val: 'off', label: 'Off' },
-              { val: 'strip', label: '📌 Strip' },
+              { val: 'strip', label: '📌 Title' },
               { val: 'full', label: '📺 Full' },
             ] as { val: QuestionDisplayMode; label: string }[]
           ).map((opt) => (

@@ -410,6 +410,18 @@
   letter-spacing: 0.06em;
 }
 
+.hc-round-ref {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(148, 179, 224, 0.1);
+  border: 1px solid rgba(148, 179, 224, 0.22);
+  color: #849ec6;
+  font-size: 0.67rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
 .hc-tag-custom {
   padding: 2px 7px;
   border-radius: 6px;
@@ -452,10 +464,11 @@
 
 .hc-question-text {
   margin: 0;
-  font-size: clamp(1.12rem, 1.55vw, 1.42rem);
-  line-height: 1.28;
+  font-size: clamp(1.2rem, 1.72vw, 1.54rem);
+  line-height: 1.22;
   font-weight: 800;
-  color: #ffffff;
+  color: #fff8c4;
+  letter-spacing: -0.01em;
 }
 
 .hc-control-row {
@@ -2370,7 +2383,7 @@
     gap: 6px;
   }
   .hc-question-text {
-    font-size: clamp(1.02rem, 1.38vw, 1.26rem);
+    font-size: clamp(1.12rem, 1.52vw, 1.38rem);
   }
   .hc-answers-panel {
     padding: 9px 12px;

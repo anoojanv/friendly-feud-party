@@ -19,9 +19,11 @@ const SIDE_BULBS = Array.from({ length: 10 }, (_, i) => i);
 
 function getStripQuestionSizeClass(text: string): string {
   const len = text.trim().length;
-  if (len <= 48) return 'strip-q-short';
-  if (len <= 72) return 'strip-q-medium';
-  return 'strip-q-long';
+  if (len <= 36) return 'strip-q-hero';
+  if (len <= 50) return 'strip-q-short';
+  if (len <= 63) return 'strip-q-medium';
+  if (len <= 84) return 'strip-q-long';
+  return 'strip-q-xlong';
 }
 
 export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
@@ -131,14 +133,14 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
       : state.team2Name || 'TEAM 2';
 
   const questionBtnLabel =
-    qMode === 'off' ? 'PIN QUESTION' : qMode === 'strip' ? 'FULL QUESTION' : 'HIDE QUESTION';
+    qMode === 'off' ? 'SHOW TITLE' : qMode === 'strip' ? 'FULL CARD' : 'HIDE TITLE';
 
   const questionBtnTitle =
     qMode === 'off'
-      ? 'Pin Question Strip above board (Q)'
+      ? 'Show Survey Question Hero Title above board (Q)'
       : qMode === 'strip'
         ? 'Expand Full-Board Question Card (Q)'
-        : 'Hide Question overlay (Q)';
+        : 'Hide Question Title (Q)';
 
   const renderStrikeSlot = (slot: number, compact: boolean) => {
     const active = state.strikes >= slot;
@@ -191,14 +193,12 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
         .filter(Boolean)
         .join(' ')}
       style={{ backgroundImage: `url("${stageBgUrl}")` }}
-      aria-label={`Round ${round.id} Game Board`}
+      aria-label={`Survey Question: ${round.question}`}
       onClick={handleStageClick}
     >
       <div className="stage-vignette stage-vignette-soft" aria-hidden="true" />
       <div className="stage-ambient-shimmer" aria-hidden="true" />
-      <h1 className="sr-only">
-        Friendly Feud — Round {round.id} of {allRounds.length}
-      </h1>
+      <h1 className="sr-only">Friendly Feud — {round.question}</h1>
 
       {/* TOP HUD BAR: Team 1 | Award Left | Center Round Pot | Award Right | Team 2 */}
       <header className="round-top-hud">
@@ -277,11 +277,12 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
         >
           <div className="scoreboard-glass-sheen" aria-hidden="true" />
           <div className="center-pot-header">
-            <span className="round-number-label">ROUND {round.id}</span>
-            {multiplierLabel && (
+            {multiplierLabel ? (
               <span className="multiplier-pill" title="Point Multiplier Active">
                 {multiplierLabel}
               </span>
+            ) : (
+              <span className="pot-eyebrow-label">POT</span>
             )}
           </div>
           <div className="center-pot-score" aria-live="polite">
@@ -368,41 +369,45 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
         </div>
       </header>
 
-      {/* NON-BLOCKING PINNED TV TOP QUESTION STRIP (with Category Pill + Docked 3-Strike Slots) */}
+      {/* HERO SURVEY QUESTION TITLE BANNER (Centered Prime-Time Title + Category Badge + Docked 3-Strike Slots) */}
       {isQuestionStrip && (
         <div
-          className="tv-question-strip"
+          className="tv-question-strip tv-question-hero"
           role="region"
           aria-label="Current Survey Question"
         >
           <div className="scoreboard-glass-sheen" aria-hidden="true" />
-          {categoryMeta ? (
-            <span
-              className="tv-category-pill"
-              style={{ ['--cat-accent' as string]: categoryMeta.accentColor }}
-            >
-              <span className="tv-category-emoji" aria-hidden="true">
-                {categoryMeta.emoji}
+          <div className="tv-hero-left-slot">
+            {categoryMeta ? (
+              <span
+                className="tv-category-pill"
+                style={{ ['--cat-accent' as string]: categoryMeta.accentColor }}
+              >
+                <span className="tv-category-emoji" aria-hidden="true">
+                  {categoryMeta.emoji}
+                </span>
+                <span className="tv-category-label">{categoryMeta.label}</span>
               </span>
-              <span>{categoryMeta.label}</span>
-            </span>
-          ) : (
-            <span className="tv-category-pill tv-category-pill-default">
-              <span>SURVEY</span>
-            </span>
-          )}
+            ) : (
+              <span className="tv-category-pill tv-category-pill-default">
+                <span className="tv-category-label">SURVEY</span>
+              </span>
+            )}
+          </div>
 
-          <p
+          <h2
             className={`tv-question-strip-text ${getStripQuestionSizeClass(round.question)}`}
           >
             {round.question}
-          </p>
+          </h2>
 
-          <div
-            className="strip-strikes-dock"
-            aria-label={`${state.strikes} of 3 strikes`}
-          >
-            {[1, 2, 3].map((slot) => renderStrikeSlot(slot, true))}
+          <div className="tv-hero-right-slot">
+            <div
+              className="strip-strikes-dock"
+              aria-label={`${state.strikes} of 3 strikes`}
+            >
+              {[1, 2, 3].map((slot) => renderStrikeSlot(slot, true))}
+            </div>
           </div>
         </div>
       )}
@@ -532,16 +537,14 @@ export function RoundScreen({ game, onRequestResetScore }: RoundScreenProps) {
                       <span>{categoryMeta.label}</span>
                     </span>
                   )}
-                  <span className="question-banner-kicker">
-                    SURVEY SAYS — ROUND {round.id}
-                  </span>
+                  <span className="question-banner-kicker">SURVEY SAYS</span>
                 </div>
                 <p className="question-banner-text">{round.question}</p>
                 {!isPureTvDisplay && (
                   <span className="question-banner-hint">
                     {state.questionAutoHide
-                      ? 'Auto-collapsing to Top Strip in 4s • Click to return now'
-                      : 'Click anywhere on card to return to Top Strip • Press Q to cycle'}
+                      ? 'Auto-collapsing to Title Bar in 4s • Click to return now'
+                      : 'Click anywhere on card to return to Title Bar • Press Q to cycle'}
                   </span>
                 )}
               </div>
