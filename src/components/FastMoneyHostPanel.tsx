@@ -62,7 +62,7 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
     if (hasNextReveal) break;
   }
 
-  const defaultClockSecs = activePlayer === 1 ? 20 : 25;
+  const defaultClockSecs = 25;
   const isClockPaused =
     !fm.timerActive && fm.timerSecondsLeft > 0 && fm.timerSecondsLeft < defaultClockSecs;
   const canResetClock = fm.timerActive || fm.timerSecondsLeft !== defaultClockSecs;
@@ -131,7 +131,7 @@ export function FastMoneyHostPanel({ game }: FastMoneyHostPanelProps) {
               className={activePlayer === 1 ? 'is-selected' : ''}
               onClick={() => game.setFastMoneyPlayer(1)}
             >
-              Player 1 (20s)
+              Player 1 (25s)
             </button>
             <button
               id="fm-select-p2-btn"

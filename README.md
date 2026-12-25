@@ -18,10 +18,10 @@ Every single one of the **40 original survey rounds (preserved verbatim)** plus 
 
 - **60 Survey Rounds Across 8 Categories**: Organized into ☀️ *Everyday Life*, 🍕 *Food & Drink*, 🏠 *Home & Family*, 🎬 *Pop Culture & Fun*, ✈️ *Travel & Outdoors*, 💼 *Work & Tech*, 🎉 *Party & Celebrations*, and 😂 *Wildcard & Funny* — with category filter chips, unplayed counts per category, **🎲 Random in Category**, and smart **Next Unplayed** progression.
 - **Playable Fast Money Bonus Round (200-Point Chase)**: Full prime-time 5-row × 2-column TV LED Fast Money board (`?view=tv`) paired with a panic-free laptop Host Panel (`⚡ Fast Money`):
-  - **5 Built-In Fast Money Sets** (25 lightning questions) with **1-click survey answer chips** (zero typing stress during the 20s/25s countdown!).
+  - **5 Built-In Fast Money Sets** (25 lightning questions) with **1-click survey answer chips** (zero typing stress during the 25s countdown!).
   - Automatic **`[P1 PICK]` red duplicate flags** during Player 2's turn + giant **`🚨 DUPLICATE "UH-OH!" (D)`** double-buzzer and TV red slam flash.
   - **`🙈 Hide P1 on TV`** studio curtain masks Player 1's column on the TV automatically when switching to Player 2.
-  - Drift-free wall-clock **20s (P1) / 25s (P2)** digital countdown, single-key **`Space`** Answer → Points reveal stepper, and a 200-point confetti & brass **Grand Champion** celebration!
+  - Drift-free wall-clock **25s (P1 & P2)** digital countdown, single-key **`Space`** Answer → Points reveal stepper, and a 200-point confetti & brass **Grand Champion** celebration!
 - **Non-Blocking TV Top Question Strip (`Off | 📌 Top Strip | 📺 Full Card`)**: Pin the survey question cleanly above the marquee board (with Category pill + docked 3-strike indicators) so guests can always read the question without blocking any of the 8 answer tiles. Flipping any tile while the Full Card is up automatically collapses it to the Top Strip so no answer ever flips invisibly.
 - **Auto-Clean TV Cast Mode & Screen Wake Lock**: Cast `/` or `?view=tv` straight to your TV. Opening `?view=host` automatically puts the TV into spotless 16:9 Pure Broadcast Mode with pulsing **`STEAL CHANCE`** scoreboard spotlights, chasing 72-bulb studio marquee LEDs, and automatic **Screen Wake Lock** (`navigator.wakeLock`) so your laptop/TV never sleeps mid-party.
 - **Web Audio API Studio Sound Engine (22 Broadcast Cues)**: Zero-latency preloaded Web Audio mixing with broadcast dynamics compression, independent **Music** & **SFX** volume sliders, automatic music ducking, live TV audio-unlock + TV music playback telemetry, suspended-context detonation protection, and synthesized studio cues (`#1 Top Answer`, `Round Win`, `Board Cleared`, `Face-Off`, `Steal Sting`, `Mechanical Tile Flip`, `Fast Money "UH-OH!" Duplicate`, `Fast Money 0-Pt Dud`, `200-Pt Fast Money Win`, and `Grand Finale`).
@@ -56,7 +56,7 @@ Active in Host Console and Single-Screen modes (automatically paused while typin
 | `X` | Add Strike (1 → 2 → 3 + Steal Chance sting & TV spotlight at 3) |
 | `S` | Steal Missed — single giant X + buzzer |
 | `K` or `Backspace` | Clear all strikes |
-| `T` | Start / Stop 10s Steal Clock *(or 20s/25s clock in Fast Money)* |
+| `T` | Start / Stop 10s Steal Clock *(or 25s clock in Fast Money)* |
 | `A` or `←` | Award Round Pot to Team 1 |
 | `L` or `→` | Award Round Pot to Team 2 |
 | `N` / `P` | Next Round / Previous Round |

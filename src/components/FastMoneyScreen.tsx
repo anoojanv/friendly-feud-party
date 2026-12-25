@@ -262,7 +262,7 @@ export function FastMoneyScreen({ game }: FastMoneyScreenProps) {
             <h1 className="fm-logo-title">FAST MONEY</h1>
           </div>
           <div className="fm-logo-subtitle">
-            SET {currentSet.id} • {fm.activePlayer === 1 ? 'PLAYER 1 (20s)' : 'PLAYER 2 (25s)'}
+            SET {currentSet.id} • PLAYER {fm.activePlayer} (25s)
           </div>
         </div>
 

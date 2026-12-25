@@ -31,7 +31,7 @@ const SHORTCUT_GROUPS = [
     items: [
       { keys: 'Space', desc: 'Reveal Next Step (Answer → Points → 200pt Win!)' },
       { keys: 'D', desc: 'Trigger Duplicate "UH-OH!" double-buzzer + TV flash' },
-      { keys: 'T', desc: 'Start / Stop 20s (P1) or 25s (P2) Fast Money Clock' },
+      { keys: 'T', desc: 'Start / Stop 25s Fast Money Clock (P1 & P2)' },
     ],
   },
   {

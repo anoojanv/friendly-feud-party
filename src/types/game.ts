@@ -48,7 +48,7 @@ export interface FastMoneyEntry {
 export interface FastMoneyState {
   /** 0-based index into FAST_MONEY_SETS (0..4) */
   setIndex: number;
-  /** Currently active contestant (1 = 20s, 2 = 25s) */
+  /** Currently active contestant (25s each) */
   activePlayer: 1 | 2;
   /** Masks Player 1 answers & points on TV while Player 2 plays */
   hidePlayer1OnTv: boolean;
@@ -60,7 +60,7 @@ export interface FastMoneyState {
   player2: FastMoneyEntry[];
   timerActive: boolean;
   timerSecondsLeft: number;
-  /** 20 for Player 1, 25 for Player 2 */
+  /** 25 seconds for both Player 1 and Player 2 */
   timerDuration: number;
   /** Increments to trigger the TV "UH-OH!" duplicate red flash overlay */
   duplicateFlashId: number;

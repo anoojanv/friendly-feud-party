@@ -30,6 +30,7 @@ const BANNER_DURATION_MS = 2600;
 const PEER_TIMEOUT_MS = 5200;
 const HEARTBEAT_INTERVAL_MS = 1500;
 const FAST_MONEY_WIN_TARGET = 200;
+const FAST_MONEY_TIMER_SECONDS = 25;
 
 function createEmptyFastMoneyEntries(): FastMoneyEntry[] {
   return Array.from({ length: 5 }, () => ({
@@ -55,8 +56,8 @@ function createInitialFastMoneyState(
     player1: createEmptyFastMoneyEntries(),
     player2: createEmptyFastMoneyEntries(),
     timerActive: false,
-    timerSecondsLeft: 20,
-    timerDuration: 20,
+    timerSecondsLeft: FAST_MONEY_TIMER_SECONDS,
+    timerDuration: FAST_MONEY_TIMER_SECONDS,
     duplicateFlashId: 0,
     winCelebrated: false,
   };
@@ -87,15 +88,21 @@ function sanitizeFastMoneyState(raw: unknown): FastMoneyState {
   if (!raw || typeof raw !== 'object') return base;
   const obj = raw as Partial<FastMoneyState>;
   const activePlayer: 1 | 2 = obj.activePlayer === 2 ? 2 : 1;
-  const defaultDuration = activePlayer === 1 ? 20 : 25;
-  const timerDuration =
+  const defaultDuration = FAST_MONEY_TIMER_SECONDS;
+  let timerDuration =
     typeof obj.timerDuration === 'number' && Number.isFinite(obj.timerDuration)
       ? Math.max(5, Math.min(60, Math.round(obj.timerDuration)))
       : defaultDuration;
-  const timerSecondsLeft =
+  let timerSecondsLeft =
     typeof obj.timerSecondsLeft === 'number' && Number.isFinite(obj.timerSecondsLeft)
       ? Math.max(0, Math.min(timerDuration, Math.round(obj.timerSecondsLeft)))
       : timerDuration;
+
+  // Migrate legacy idle Player 1 clock (20 -> 25) so existing visitors get 25s immediately
+  if (!obj.timerActive && timerDuration === 20 && timerSecondsLeft === 20) {
+    timerDuration = FAST_MONEY_TIMER_SECONDS;
+    timerSecondsLeft = FAST_MONEY_TIMER_SECONDS;
+  }
 
   return {
     setIndex:
@@ -1946,7 +1953,16 @@ export function useGameSync(viewMode: ViewMode): GameController {
                   prev.fastMoney.player1Name,
                   prev.fastMoney.player2Name
                 )
-              : { ...prev.fastMoney, timerActive: false },
+              : !prev.fastMoney.timerActive &&
+                  prev.fastMoney.timerDuration === 20 &&
+                  prev.fastMoney.timerSecondsLeft === 20
+                ? {
+                    ...prev.fastMoney,
+                    timerActive: false,
+                    timerDuration: FAST_MONEY_TIMER_SECONDS,
+                    timerSecondsLeft: FAST_MONEY_TIMER_SECONDS,
+                  }
+                : { ...prev.fastMoney, timerActive: false },
         }),
         { recordUndo: true }
       );
@@ -1993,7 +2009,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
     (player: 1 | 2) => {
       clearFastMoneyCountdown();
       emitSound('uiClick');
-      const duration = player === 1 ? 20 : 25;
+      const duration = FAST_MONEY_TIMER_SECONDS;
       commitState((prev) => ({
         ...prev,
         fastMoney: {
@@ -2266,7 +2282,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
 
   const resetFastMoneyTimer = useCallback(() => {
     clearFastMoneyCountdown();
-    const defaultSecs = stateRef.current.fastMoney.activePlayer === 1 ? 20 : 25;
+    const defaultSecs = FAST_MONEY_TIMER_SECONDS;
     emitSound('uiClick');
     commitState((prev) => ({
       ...prev,
@@ -2283,7 +2299,7 @@ export function useGameSync(viewMode: ViewMode): GameController {
     (seconds?: number) => {
       const curr = stateRef.current;
       if (curr.screen !== 'fast-money') return;
-      const defaultSecs = curr.fastMoney.activePlayer === 1 ? 20 : 25;
+      const defaultSecs = FAST_MONEY_TIMER_SECONDS;
       const isResuming =
         seconds === undefined &&
         curr.fastMoney.timerSecondsLeft > 0 &&
